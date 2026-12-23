@@ -6,6 +6,9 @@ const GOLD := Color("ffe600")
 const MUTED := Color("9baed4")
 const P = preload("res://scripts/input/controller.gd")
 const BODY := preload("res://assets/fonts/rajdhani.ttf")
+const ComboConfig = preload("res://resources/balance/combo.gd")
+var combo_view := preload("res://scripts/board/combo_view.gd").new()
+var aura := preload("res://scripts/board/combo_effects.gd").new()
 var title := FontVariation.new()
 var game := GameManager.new()
 var drag := PieceController.new()
@@ -49,6 +52,9 @@ func _ready():
 	canvas.z_index = -2
 	add_child(field)
 	field.z_index = -1
+	aura.background = canvas.material
+	add_child(aura)
+	aura.z_index = -1
 	add_child(synth)
 	get_viewport().size_changed.connect(layout)
 	platform.initialize()
@@ -58,19 +64,21 @@ func _ready():
 func layout():
 	var size := get_viewport_rect().size
 	mobile = size.x/size.y < 1.28
-	var base := Vector2(640,1090) if mobile else Vector2(1280,720)
+	var base := Vector2(640,1168) if mobile else Vector2(1280,720)
 	scale = Vector2.ONE*minf(size.x/base.x,size.y/base.y)
 	area = size/scale
 	canvas.size = area
 	var pad := (area-base)*0.5
 	unit = (560.0 if mobile else 608.0)/Balance.SIZE
-	origin = pad+(Vector2(40,244) if mobile else Vector2(70,56))
+	origin = pad+(Vector2(40,322) if mobile else Vector2(70,56))
 	field.configure(origin,unit)
+	aura.position = origin
+	aura.size = unit*Balance.SIZE
 	panel = pad+(Vector2(40,34) if mobile else Vector2(736,62))
-	tray = panel+(Vector2(0,814) if mobile else Vector2(0,332))
-	var controls := panel+(Vector2(394,0) if mobile else Vector2(164,532))
+	tray = panel+(Vector2(0,892) if mobile else Vector2(0,360))
+	var controls := panel+(Vector2(394,0) if mobile else Vector2(164,548))
 	buttons = [Rect2(controls,Vector2(72,66)),Rect2(controls+Vector2(90,0),Vector2(72,66))]
-	action = Rect2(area/2+Vector2(-166,85),Vector2(332,76))
+	action = Rect2(area/2+Vector2(-166,176),Vector2(332,76))
 	slots.clear()
 	var spacing := 190 if mobile else 166
 	for i in 3:
@@ -87,9 +95,13 @@ func restart():
 	game.restart()
 	platform.gameplay_start()
 	record = false
+	aura.reset()
+	combo_view.pop = 0
+	combo_view.warning = 0
 	effects.clear()
 	shake = Vector2.ZERO
 	field.position = origin
+	aura.position = origin
 	drag.reset()
 	returning = 0
 	bounce = 0
@@ -133,9 +145,11 @@ func drop():
 		cancel()
 		return
 	hint = false
+	if result.combo.up: combo_view.pop = 1.0
+	combo_view.warning = 1.0 if result.combo.warning or result.combo.lost else 0.0
 	bounce = 0.16
 	effects.append({"time":0.0,"cells":result.cells,"shape":drag.piece,"at":drag.at,
-		"count":result.count,"tilt":drag.tilt,"offset":drag.lag+(drag.target(origin,unit)-drag.grid_center(origin,unit))/unit})
+		"combo":result.combo,"count":result.count,"tilt":drag.tilt,"offset":drag.lag+(drag.target(origin,unit)-drag.grid_center(origin,unit))/unit})
 	if effects.size() > 8: effects.pop_front()
 	drag.reset()
 	if result.refill:
@@ -150,7 +164,10 @@ func drop():
 		sound(6 if record else 5)
 	elif result.count:
 		platform.happy_time()
-		sound(7 if result.count > 1 else 3)
+		sound(11 if result.combo.level==ComboConfig.MAX_LEVEL and not result.combo.up else ComboConfig.SOUNDS[result.combo.level])
+		if result.count > 1: sound(1)
+	elif result.combo.lost: sound(13)
+	elif result.combo.warning: sound(12)
 	else:
 		sound(4 if result.refill else 1)
 	queue_redraw()
@@ -223,9 +240,16 @@ func _input(event: InputEvent):
 
 func _process(dt):
 	if game.paused: return
-	if drag.slot < 0 and maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
+	if not game.over:
+		var previous := aura.power
+		aura.advance(dt,game.combo.level)
+		if previous != aura.power: queue_redraw()
+	if game.combo.level == ComboConfig.MAX_LEVEL and not game.over: queue_redraw()
+	if combo_view.warning<=0 and combo_view.pop<=0 and drag.slot < 0 and maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
 	if drag.slot >= 0:
 		drag.animate(drag.target(origin,unit),unit,dt)
+	combo_view.pop = maxf(0,combo_view.pop-dt*3.8)
+	combo_view.warning = maxf(0,combo_view.warning-dt*3.0)
 	grab = maxf(0,grab-dt)
 	deal = maxf(0,deal-dt)
 	bounce = maxf(0,bounce-dt)
@@ -235,11 +259,12 @@ func _process(dt):
 		effects[i].time += dt
 		var age: float = effects[i].time
 		var lines: int = effects[i].count
-		if lines >= 2 and age < 0.22:
-			shake += Vector2(sin(age*128),sin(age*97))*minf(6,lines*2.0)*pow(1-age/0.22,2)
+		if lines>0 and (lines>=2 or effects[i].combo.level>=2) and age<0.22:
+			shake += Vector2(sin(age*128),sin(age*97))*minf(6,lines*2.0+(effects[i].combo.level-1)*0.55)*pow(1-age/0.22,2)
 		if age >= (0.77 if lines else 0.16): effects.remove_at(i)
 	shake = shake.limit_length(6)
 	field.position = origin+shake
+	aura.position = field.position
 	queue_redraw()
 
 func label_at(s: String, center: Vector2, px: int, tint := WHITE, font: Font = BODY, limit := 600.0):
@@ -266,10 +291,10 @@ func logo():
 func hud():
 	logo()
 	var width := 560 if mobile else 486
-	var top := panel+Vector2(0,84 if mobile else 177)
+	var top := panel+Vector2(0,84 if mobile else 163)
 	for i in 2:
 		var tint := C if i == 0 else GOLD
-		var rect := Rect2(top+Vector2((width/2+7)*i,0),Vector2(width/2-7,92 if mobile else 111))
+		var rect := Rect2(top+Vector2((width/2+7)*i,0),Vector2(width/2-7,92 if mobile else 99))
 		box(rect,Color("111932"),Color("30416a"),2,15)
 		var mid := rect.get_center()
 		var tag := mid+Vector2(0,-22 if mobile else -25)
@@ -279,6 +304,8 @@ func hud():
 			draw_colored_polygon(PackedVector2Array([a+Vector2(-10,-6),a+Vector2(-5,-1),a+Vector2(0,-9),a+Vector2(5,-1),a+Vector2(10,-6),a+Vector2(8,6),a+Vector2(-8,6)]),GOLD)
 		label_at(str(game.score.value if i == 0 else save.best),mid+Vector2(0,16),int((39 if mobile else 45)+((1-i)*6*sin(PI*bounce/0.16))),WHITE,title,210)
 		box(buttons[i],Color("151e39"),Color("364975"),2,16)
+	var strip := panel+Vector2(0,188 if mobile else 274)
+	combo_view.draw(self,Rect2(strip,Vector2(width,70)))
 	var pause_center := buttons[0].get_center()
 	for x in [-9,3]:
 		box(Rect2(pause_center+Vector2(x,-13),Vector2(7,26)),WHITE,Color.TRANSPARENT,0,2)
@@ -302,7 +329,7 @@ func hud():
 				size = lerpf(size,unit,t)
 			shape(piece,pos,size,piece.color)
 	if hint and drag.slot < 0:
-		label_at("Drag a piece onto the board.",tray+Vector2(width/2,184),23,MUTED)
+		label_at("Drag a piece onto the board.",tray+Vector2(width/2,173),23,MUTED)
 
 func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0, angle := 0.0):
 	for p in piece.cells:
@@ -331,6 +358,17 @@ func draw_drag():
 			var rect := Rect2(pos-Vector2.ONE*unit*0.48,Vector2.ONE*unit*0.96)
 			box(rect,Color(tint,0.25),GOLD if drag.clear.size() else (WHITE if drag.valid else INVALID),3)
 	shape(piece,mid,size,tint,0.82 if over_field else 1.0,drag.tilt)
+	if drag.valid and drag.line_count:
+		var future := game.combo.preview(drag.line_count)
+		var tag := "×%d   +%d" % [future.multiplier,future.bonus]
+		if game.combo.level and future.up:
+			tag = "×%d  →  %s" % [ComboConfig.MULTIPLIERS[game.combo.level],tag]
+		var pos := grid-Vector2(0,unit*piece.bounds.y*0.5+30)
+		if pos.y < origin.y+20: pos.y = grid.y+unit*piece.bounds.y*0.5+30
+		pos.x = clampf(pos.x,origin.x+128,origin.x+unit*Balance.SIZE-128)
+		var tint_next: Color = ComboConfig.COLORS[future.level]
+		box(Rect2(pos-Vector2(126,22),Vector2(252,44)),Color("080b18"),tint_next,2,12)
+		label_at(tag,pos,29,tint_next,BODY,232)
 	if over_field and not drag.valid:
 		for p in piece.cells:
 			var q: Vector2i = p+drag.at
@@ -353,7 +391,10 @@ func burst(fx: Dictionary):
 				block(pos,size,fx.shape.color,1.0,fx.tilt*settle)
 	if not fx.count: return
 	if age < 0.47:
-		var remaining := 80
+		var level: int = fx.combo.level
+		var amount: float = ComboConfig.PARTICLES[level]
+		var remaining := int(80*amount)
+		var n := 0
 		for p in fx.cells:
 			var source := cell(p)
 			var color: Color = fx.cells[p]
@@ -364,15 +405,17 @@ func burst(fx: Dictionary):
 				block(source,unit*(1.0-k*k),color,1-k*k,k*0.32)
 				var extent := unit*(0.48+0.12*k)
 				draw_rect(Rect2(source-Vector2.ONE*extent,Vector2.ONE*extent*2),Color(1,1,1,0.92*pow(1-k,3)))
-			for j in 4:
+			var pieces := roundi((n+1)*4*amount)-roundi(n*4*amount)
+			n += 1
+			for j in pieces:
 				if remaining <= 0: break
 				remaining -= 1
-				var a := seed_value*2.42+j*1.571
+				var a := seed_value*2.42+j*TAU/pieces
 				var speed := 2.4+fmod(absf(sin(a*7))*5.0,4.0)
 				var velocity := Vector2.from_angle(a)*speed+Vector2.UP*1.7
 				var pos := source+unit*(velocity*t+Vector2.DOWN*8.0*t*t)
 				var fade := maxf(0,1.0-t/0.41)
-				var r := unit*fade*(0.06+0.024*j)
+				var r := unit*fade*(0.06+0.024*(j%4))
 				if r < 0.6: continue
 				draw_set_transform(pos,a+t*(j*6-10),Vector2.ONE*r)
 				draw_colored_polygon(PackedVector2Array([Vector2(-1,-0.5),Vector2(1,-0.3),Vector2(-0.2,0.9)]),Color(color.lightened(0.52 if j%2 else 0.1),fade))
@@ -381,7 +424,17 @@ func burst(fx: Dictionary):
 	var pos := (center-Vector2(0,unit*(0.42+progress*1.35))).clamp(origin+Vector2(93,20),origin+Vector2.ONE*unit*Balance.SIZE-Vector2(93,20))
 	var alpha := 1.0-smoothstep(0.55,1.0,progress)
 	var px := int(46+9*sin(PI*minf(1,age/0.23)))
-	var points := "+%d" % (fx.count*Balance.LINE_POINTS)
+	var points := "+%d" % fx.combo.bonus
+	var accent: Color = ComboConfig.COLORS[fx.combo.level]
+	if fx.combo.up:
+		pos.y = maxf(pos.y,origin.y+92)
+		var banner := "%s!  ×%d" % [ComboConfig.NAMES[fx.combo.level],fx.combo.multiplier]
+		var banner_px := int(32+9*sin(PI*minf(1,age/0.21)))
+		var width := title.get_string_size(banner,HORIZONTAL_ALIGNMENT_LEFT,-1,banner_px).x
+		var left := clampf(pos.x-width/2,origin.x+4,origin.x+unit*Balance.SIZE-width-4)
+		var loc := Vector2(left,pos.y-40)
+		draw_string_outline(title,loc,banner,HORIZONTAL_ALIGNMENT_LEFT,-1,banner_px,9,Color("080b18",alpha))
+		draw_string(title,loc,banner,HORIZONTAL_ALIGNMENT_LEFT,-1,banner_px,Color(accent,alpha))
 	var baseline := pos+Vector2(-title.get_string_size(points,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x/2,px*0.32)
 	draw_string_outline(title,baseline,points,HORIZONTAL_ALIGNMENT_LEFT,-1,px,10,Color("080b18",alpha))
 	draw_string(title,baseline,points,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(GOLD if fx.count>1 else WHITE,alpha))
@@ -393,15 +446,26 @@ func _draw():
 		if fx.time < 0.16:
 			for p in fx.shape.cells: settling[p+fx.at] = true
 	for p in game.board.occupied:
-		if not settling.has(p): block(cell(p),unit,game.board.occupied[p])
+		if not settling.has(p):
+			var tint: Color = game.board.occupied[p]
+			if aura.power > 0.2:
+				block(cell(p),unit*1.10,tint,0.42*aura.power)
+			block(cell(p),unit,tint)
 	for fx in effects: burst(fx)
 	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))
 		var m := area/2
-		box(Rect2(m-Vector2(260,200),Vector2(520,400)),Color("11182d"),Color("6856ce"),3,24)
-		label_at("GAME OVER" if game.over else "PAUSED",m-Vector2(0,134),52,WHITE,title,450)
-		label_at("SCORE   %d      BEST   %d" % [game.score.value,save.best],m-Vector2(0,40),36,WHITE,BODY,460)
-		if game.over and record: label_at("NEW RECORD",m+Vector2(0,22),30,GOLD,title)
+		box(Rect2(m-Vector2(270,282),Vector2(540,564)),Color("11182d"),Color("6856ce"),3,24)
+		label_at("GAME OVER" if game.over else "PAUSED",m-Vector2(0,228),48,WHITE,title,460)
+		label_at(str(game.score.value),m-Vector2(0,146),60,C,title,460)
+		label_at("NEW RECORD" if game.over and record else "SCORE",m-Vector2(0,87),26,GOLD if game.over and record else MUTED,title)
+		var labels := ["BEST","LINES CLEARED","BEST COMBO","LONGEST STREAK"]
+		var values := [str(save.best),str(game.stats.lines),"×%d" % game.stats.best_combo,str(game.stats.longest_streak)]
+		for i in 4:
+			var row := m+Vector2(0,-29+i*51)
+			draw_line(row-Vector2(218,25),row+Vector2(218,-25),Color("2a385d"),1)
+			draw_string(BODY,row+Vector2(-216,9),labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,26,MUTED)
+			draw_string(title,row+Vector2(20,9),values[i],HORIZONTAL_ALIGNMENT_RIGHT,196,26,WHITE)
 		box(action,C,Color.WHITE,2,14)
 		label_at("PLAY AGAIN" if game.over else "RESUME",action.get_center(),30,Color("08122a"),title)

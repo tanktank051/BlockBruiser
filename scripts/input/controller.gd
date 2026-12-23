@@ -9,6 +9,7 @@ var slot := -1
 var at := Vector2i.ZERO
 var valid := false
 var clear := {}
+var line_count := 0
 var center: Vector2
 var piece: Piece
 var tilt := 0.0
@@ -67,6 +68,7 @@ func point(pos: Vector2, origin: Vector2, unit: float, board: BoardModel):
 		if not armed:
 			valid = false
 			clear = {}
+			line_count = 0
 			at = Vector2i(-10,-10)
 			return
 	var raw := (center-origin)/unit-Vector2(piece.bounds)*0.5
@@ -90,11 +92,14 @@ func step(delta: Vector2i, board: BoardModel):
 func update(board: BoardModel):
 	valid = board.fits(piece,at)
 	clear = {}
+	line_count = 0
 	if valid:
 		var extra := {}
 		for p in piece.cells:
 			extra[at+p] = piece.color
-		clear = board.lines(extra).cells
+		var result := board.lines(extra)
+		clear = result.cells
+		line_count = result.count
 
 func reset():
 	owner = NONE
@@ -106,3 +111,4 @@ func reset():
 	slot = -1
 	piece = null
 	clear = {}
+	line_count = 0
