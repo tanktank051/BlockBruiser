@@ -1,4 +1,4 @@
-# Block Bruiser 0.1 Foundation
+# Block Bruiser 0.2 Game Feel
 
 Откройте project.godot в Godot 4.8 stable и нажмите F5. Для запуска готовой игры из корня проекта выполните `node serve.cjs` и откройте http://127.0.0.1:8790/ в браузере с WebGL 2.0. Сервер использует только Node.js, читает build/web при старте и поддерживает gzip. После экспорта перезапустите сервер. Остановка через Ctrl+C. Подойдёт и другой HTTP-сервер с MIME application/wasm. Открытие через file:// не поддерживается.
 
@@ -17,9 +17,12 @@
 godot --headless --import
 godot --headless --script tests/model.gd
 godot --headless --script tests/session.gd
+godot --headless --script tests/feel.gd
 godot --headless --export-release Web build/web/index.html
 ```
 
-Если build/web отсутствует, создайте каталог перед экспортом. Для публикации упакуйте содержимое build/web без родительского каталога. Готовый архив лежит в build/BlockBruiser-0.1-Web.zip.
+Если build/web отсутствует, создайте каталог перед экспортом. Для публикации упакуйте содержимое build/web без родительского каталога. Готовый архив лежит в build/BlockBruiser-0.2-Web.zip.
 
 Шрифты Orbitron и Rajdhani распространяются по SIL OFL. Файлы лицензий находятся в assets/fonts. Геометрия, фон и звуки создаются локально. SDK и сетевые сервисы для игры не нужны.
+
+При перетаскивании ориентируйтесь на неподвижный контур. Золотая подсветка показывает будущую очистку, красные кресты отмечают конфликт. На телефоне слегка сдвиньте фигуру из лотка, чтобы активировать установку. Подробности замеров смотрите в [отчёте](docs/TEST_REPORT.md).

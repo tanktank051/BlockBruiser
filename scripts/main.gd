@@ -33,8 +33,12 @@ var back_slot := -1
 var back_pos: Vector2
 var effects := []
 var unlocked := false
+var shake := Vector2.ZERO
+const INVALID := Color("ff355e")
 
 func _ready():
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for tint in Balance.COLORS + [INVALID]: texture_for(tint)
 	title.base_font = preload("res://assets/fonts/orbitron.ttf")
 	title.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"):900}
 	title.variation_transform = Transform2D(Vector2(1,-0.13),Vector2.DOWN,Vector2.ZERO)
@@ -84,6 +88,8 @@ func restart():
 	platform.gameplay_start()
 	record = false
 	effects.clear()
+	shake = Vector2.ZERO
+	field.position = origin
 	drag.reset()
 	returning = 0
 	bounce = 0
@@ -115,7 +121,7 @@ func _notification(what):
 func cancel(animate := true):
 	if drag.slot >= 0 and animate and drag.owner != P.KEYBOARD:
 		back_slot = drag.slot
-		back_pos = drag.center
+		back_pos = drag.target(origin,unit)+drag.lag*unit
 		returning = 0.15
 	drag.reset()
 	queue_redraw()
@@ -128,7 +134,9 @@ func drop():
 		return
 	hint = false
 	bounce = 0.16
-	effects.append({"time":0.0,"cells":result.cells,"shape":drag.piece,"at":drag.at})
+	effects.append({"time":0.0,"cells":result.cells,"shape":drag.piece,"at":drag.at,
+		"count":result.count,"tilt":drag.tilt,"offset":drag.lag+(drag.target(origin,unit)-drag.grid_center(origin,unit))/unit})
+	if effects.size() > 8: effects.pop_front()
 	drag.reset()
 	if result.refill:
 		deal = 0.18
@@ -142,14 +150,14 @@ func drop():
 		sound(6 if record else 5)
 	elif result.count:
 		platform.happy_time()
-		sound(3)
+		sound(7 if result.count > 1 else 3)
 	else:
 		sound(4 if result.refill else 1)
 	queue_redraw()
 
 func pick(index: int, source: int):
 	if drag.begin(index,source,game):
-		grab = 0.10
+		grab = 0.14
 		if index == back_slot: returning = 0
 		sound(0)
 		queue_redraw()
@@ -171,7 +179,9 @@ func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
 			queue_redraw()
 		else:
 			for i in 3:
-				if slots[i].has_point(pos): pick(i,source)
+				if slots[i].grow(5).has_point(pos):
+					pick(i,source)
+					drag.pressed_at = pos
 	if drag.owner == source:
 		drag.point(pos,origin,unit,game.board)
 		if released: drop()
@@ -213,14 +223,23 @@ func _input(event: InputEvent):
 
 func _process(dt):
 	if game.paused: return
-	if maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
+	if drag.slot < 0 and maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
+	if drag.slot >= 0:
+		drag.animate(drag.target(origin,unit),unit,dt)
 	grab = maxf(0,grab-dt)
 	deal = maxf(0,deal-dt)
 	bounce = maxf(0,bounce-dt)
 	returning = maxf(0,returning-dt)
+	shake = Vector2.ZERO
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].time += dt
-		if effects[i].time >= 0.22: effects.remove_at(i)
+		var age: float = effects[i].time
+		var lines: int = effects[i].count
+		if lines >= 2 and age < 0.22:
+			shake += Vector2(sin(age*128),sin(age*97))*minf(6,lines*2.0)*pow(1-age/0.22,2)
+		if age >= (0.77 if lines else 0.16): effects.remove_at(i)
+	shake = shake.limit_length(6)
+	field.position = origin+shake
 	queue_redraw()
 
 func label_at(s: String, center: Vector2, px: int, tint := WHITE, font: Font = BODY, limit := 600.0):
@@ -282,41 +301,101 @@ func hud():
 				pos = pos.lerp(back_pos,t)
 				size = lerpf(size,unit,t)
 			shape(piece,pos,size,piece.color)
-	if hint:
+	if hint and drag.slot < 0:
 		label_at("Drag a piece onto the board.",tray+Vector2(width/2,184),23,MUTED)
 
-func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0):
+func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0, angle := 0.0):
 	for p in piece.cells:
-		block(mid+(Vector2(p)+Vector2.ONE*0.5-Vector2(piece.bounds)*0.5)*size,size,color,alpha)
+		block(mid+(Vector2(p)+Vector2.ONE*0.5-Vector2(piece.bounds)*0.5).rotated(angle)*size,size,color,alpha,angle)
 
 func cell(p: Vector2i) -> Vector2:
-	return origin+(Vector2(p)+Vector2.ONE*0.5)*unit
+	return origin+shake+(Vector2(p)+Vector2.ONE*0.5)*unit
+
+func draw_drag():
+	var piece := drag.piece
+	var grid := drag.grid_center(origin,unit)
+	var mid := drag.target(origin,unit)+drag.lag*unit
+	var over_field := drag.valid or (drag.armed and Rect2(origin,Vector2.ONE*unit*Balance.SIZE).has_point(drag.center))
+	var tint := piece.color if drag.valid or not over_field else INVALID
+	var t := 1-grab/0.14
+	var lift := 1.0-pow(1-t,3)+0.085*sin(t*PI)
+	if drag.owner >= 0:
+		mid = mid.lerp(drag.pressed_at,pow(1-t,3))
+	var small := minf(39,125.0/maxi(piece.bounds.x,piece.bounds.y))
+	var size := lerpf(small,unit*(0.89 if over_field else 1.0),lift)
+	if over_field:
+		for p in drag.clear:
+			box(Rect2(cell(p)-Vector2.ONE*unit*0.49,Vector2.ONE*unit*0.98),Color(1,0.89,0.40,0.36),GOLD,3)
+		for p in piece.cells:
+			var pos := grid+(Vector2(p)+Vector2.ONE*0.5-Vector2(piece.bounds)*0.5)*unit
+			var rect := Rect2(pos-Vector2.ONE*unit*0.48,Vector2.ONE*unit*0.96)
+			box(rect,Color(tint,0.25),GOLD if drag.clear.size() else (WHITE if drag.valid else INVALID),3)
+	shape(piece,mid,size,tint,0.82 if over_field else 1.0,drag.tilt)
+	if over_field and not drag.valid:
+		for p in piece.cells:
+			var q: Vector2i = p+drag.at
+			if game.board.occupied.has(q) or not Rect2i(0,0,Balance.SIZE,Balance.SIZE).has_point(q):
+				for sign_x in [-1,1]:
+					var v := Vector2(sign_x,1)*unit*0.14
+					draw_line(cell(q)-v,cell(q)+v,WHITE,4,true)
+
+func burst(fx: Dictionary):
+	var age: float = fx.time
+	var center := cell(fx.at)+(Vector2(fx.shape.bounds)-Vector2.ONE)*unit*0.5
+	if age < 0.16:
+		var t := age/0.16
+		var settle := pow(1-t,3)
+		var size := unit*(1.0-0.11*settle+0.09*sin(TAU*t)*(1-t))
+		for p in fx.shape.cells:
+			if not fx.cells.has(p+fx.at):
+				var delta := cell(p+fx.at)-center
+				var pos: Vector2 = center+delta.rotated(fx.tilt*settle)*size/unit+fx.offset*settle*unit
+				block(pos,size,fx.shape.color,1.0,fx.tilt*settle)
+	if not fx.count: return
+	if age < 0.47:
+		var remaining := 80
+		for p in fx.cells:
+			var source := cell(p)
+			var color: Color = fx.cells[p]
+			var seed_value: int = p.x*17+p.y*31
+			var t := maxf(0,age-0.008*source.distance_to(center)/unit)
+			if t < 0.22:
+				var k := t/0.22
+				block(source,unit*(1.0-k*k),color,1-k*k,k*0.32)
+				var extent := unit*(0.48+0.12*k)
+				draw_rect(Rect2(source-Vector2.ONE*extent,Vector2.ONE*extent*2),Color(1,1,1,0.92*pow(1-k,3)))
+			for j in 4:
+				if remaining <= 0: break
+				remaining -= 1
+				var a := seed_value*2.42+j*1.571
+				var speed := 2.4+fmod(absf(sin(a*7))*5.0,4.0)
+				var velocity := Vector2.from_angle(a)*speed+Vector2.UP*1.7
+				var pos := source+unit*(velocity*t+Vector2.DOWN*8.0*t*t)
+				var fade := maxf(0,1.0-t/0.41)
+				var r := unit*fade*(0.06+0.024*j)
+				if r < 0.6: continue
+				draw_set_transform(pos,a+t*(j*6-10),Vector2.ONE*r)
+				draw_colored_polygon(PackedVector2Array([Vector2(-1,-0.5),Vector2(1,-0.3),Vector2(-0.2,0.9)]),Color(color.lightened(0.52 if j%2 else 0.1),fade))
+		draw_set_transform(Vector2.ZERO)
+	var progress := age/0.77
+	var pos := (center-Vector2(0,unit*(0.42+progress*1.35))).clamp(origin+Vector2(93,20),origin+Vector2.ONE*unit*Balance.SIZE-Vector2(93,20))
+	var alpha := 1.0-smoothstep(0.55,1.0,progress)
+	var px := int(46+9*sin(PI*minf(1,age/0.23)))
+	var points := "+%d" % (fx.count*Balance.LINE_POINTS)
+	var baseline := pos+Vector2(-title.get_string_size(points,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x/2,px*0.32)
+	draw_string_outline(title,baseline,points,HORIZONTAL_ALIGNMENT_LEFT,-1,px,10,Color("080b18",alpha))
+	draw_string(title,baseline,points,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(GOLD if fx.count>1 else WHITE,alpha))
 
 func _draw():
 	hud()
-	for p in game.board.occupied:
-		block(cell(p),unit,game.board.occupied[p])
+	var settling := {}
 	for fx in effects:
-		var t: float = fx.time/0.22
-		if fx.time < 0.1:
-			for p in fx.shape.cells:
-				if not fx.cells.has(p+fx.at):
-					block(cell(p+fx.at),unit*(1+0.12*sin(fx.time*PI*10)),fx.shape.color)
-		for p in fx.cells:
-			block(cell(p),unit*(1-t),fx.cells[p])
-			draw_circle(cell(p),unit*0.54*(1-t),Color(1,1,1,0.85*(1-t)))
-			for j in 3:
-				var pos := cell(p)+Vector2.RIGHT.rotated(j*2.094+p.x+p.y)*unit*t
-				draw_rect(Rect2(pos,Vector2.ONE*9*(1-t)),fx.cells[p])
-	if drag.slot >= 0:
-		var mid := origin+(Vector2(drag.at)+Vector2(drag.piece.bounds)*0.5)*unit
-		var inside := Rect2(origin,Vector2.ONE*unit*Balance.SIZE).has_point(drag.center)
-		if drag.owner != P.KEYBOARD and not inside and not drag.valid:
-			shape(drag.piece,drag.center,unit*(1-0.44*grab/0.1),drag.piece.color)
-		else:
-			shape(drag.piece,mid,unit,drag.piece.color if drag.valid else Color("ff3048"),0.72)
-			for p in drag.clear:
-				box(Rect2(cell(p)-Vector2.ONE*unit*0.49,Vector2.ONE*unit*0.98),Color(1,1,1,0.3),WHITE,3)
+		if fx.time < 0.16:
+			for p in fx.shape.cells: settling[p+fx.at] = true
+	for p in game.board.occupied:
+		if not settling.has(p): block(cell(p),unit,game.board.occupied[p])
+	for fx in effects: burst(fx)
+	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))
 		var m := area/2
@@ -326,6 +405,3 @@ func _draw():
 		if game.over and record: label_at("NEW RECORD",m+Vector2(0,22),30,GOLD,title)
 		box(action,C,Color.WHITE,2,14)
 		label_at("PLAY AGAIN" if game.over else "RESUME",action.get_center(),30,Color("08122a"),title)
-
-
-

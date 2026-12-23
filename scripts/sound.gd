@@ -1,23 +1,53 @@
 class_name Synth
-extends AudioStreamPlayer
+extends Node
 
-var bank := {}
+const RATE := 22050
+# Pitch sequence, onset spacing, decay, pitch sweep, transient noise.
+const PATCHES := [
+	[[460,810],0.032,0.115,-0.23,0.02],
+	[[112,285],0.008,0.140,1.20,0.20],
+	[[220,146],0.065,0.125,0.16,0.04],
+	[[392,587,784,1175],0.037,0.26,0.02,0.32],
+	[[392,494,659],0.044,0.16,-0.05,0.03],
+	[[330,294,220,147],0.115,0.28,0.06,0.03],
+	[[523,659,784,1047,1568],0.082,0.35,-0.01,0.01],
+	[[196,392,587,784,988,1175,1568],0.034,0.36,0.02,0.55]
+]
+var voices: Array[AudioStreamPlayer]
+
 func _ready():
-	max_polyphony = 4
-	for notes in [[520,780],[195,130],[150,105],[523,659,784,1047],[392,494,587],[330,294,220,165],[660,880,990,1320]]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 702
+	for patch in PATCHES:
+		var notes: Array = patch[0]
+		var spacing: float = patch[1]
+		var duration: float = patch[2]
+		var mix := PackedFloat32Array()
+		mix.resize(1+int(RATE*(duration+spacing*(notes.size()-1))))
+		for n in notes.size():
+			var phase := 0.0
+			for i in int(duration*RATE):
+				var t := float(i)/RATE
+				var env := minf(1,t*400)*pow(1-t/duration,3)
+				phase += TAU*notes[n]*(1+patch[3]*exp(-55*t))/RATE
+				var tone := sin(phase)+0.26*sin(2.005*phase)+0.10*sin(3*phase)
+				if n == 0: tone += patch[4]*rng.randf_range(-1,1)*exp(-45*t)
+				mix[int(n*spacing*RATE)+i] += env*tone
+		var samples := PackedByteArray()
+		samples.resize(mix.size()*2)
+		for i in mix.size():
+			samples.encode_s16(i*2,int(8200*tanh(mix[i])))
 		var wave := AudioStreamWAV.new()
 		wave.format = AudioStreamWAV.FORMAT_16_BITS
-		wave.mix_rate = 22050
-		var samples := PackedByteArray()
-		var n := 1200 if notes.size()<4 else 2200
-		samples.resize(notes.size()*n*2)
-		for i in samples.size()/2:
-			var t := float(i%n)/n
-			var env := minf(1,t*20)*(1-t)*(1-t)
-			samples.encode_s16(i*2,int(5400*env*sin(TAU*notes[i/n]*i/22050.0)))
+		wave.mix_rate = RATE
 		wave.data = samples
-		bank[bank.size()] = wave
+		var voice := AudioStreamPlayer.new()
+		voice.stream = wave
+		add_child(voice)
+		voices.append(voice)
 
 func cue(id: int):
-	stream = bank[id]
-	play()
+	voices[id].play()
+
+func stop():
+	for voice in voices: voice.stop()
