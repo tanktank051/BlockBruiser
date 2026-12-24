@@ -23,14 +23,18 @@ func _init(fixed_seed: int = -1):
 			for j in shape.size():
 				shape[j] = Vector2i(piece.bounds.y-1-shape[j].y,shape[j].x)
 
-func deal(first := false) -> Array[Piece]:
+func opening(index: int) -> Array[Piece]:
+	if index >= Balance.OPENING.size(): return deal()
 	var result: Array[Piece]
-	if first:
-		for id in ["three0","corner0","box0"]:
-			for piece in pool:
-				if piece.id == id:
-					result.append(piece.copy())
-		return result
+	for id in Balance.OPENING[index]:
+		for piece in pool:
+			if piece.id == id:
+				result.append(piece.copy())
+				break
+	return result
+
+func deal() -> Array[Piece]:
+	var result: Array[Piece]
 	while result.size() < 3:
 		var ticket := rng.randi_range(1,total)
 		for p in pool:

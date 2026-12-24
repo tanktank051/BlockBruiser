@@ -9,6 +9,9 @@ const BODY := preload("res://assets/fonts/rajdhani.ttf")
 const ComboConfig = preload("res://resources/balance/combo.gd")
 var combo_view := preload("res://scripts/board/combo_view.gd").new()
 var aura := preload("res://scripts/board/combo_effects.gd").new()
+var watcher := preload("res://scripts/board/watcher.gd").new()
+var rescue_cells := {}
+var rescue_time := 0.0
 var title := FontVariation.new()
 var game := GameManager.new()
 var drag := PieceController.new()
@@ -25,6 +28,7 @@ var tray: Vector2
 var buttons: Array[Rect2]
 var slots: Array[Rect2]
 var action: Rect2
+var revive_button: Rect2
 var record := false
 var hint := true
 var focused := true
@@ -56,6 +60,7 @@ func _ready():
 	add_child(aura)
 	aura.z_index = -1
 	add_child(synth)
+	add_child(watcher)
 	get_viewport().size_changed.connect(layout)
 	platform.initialize()
 	layout()
@@ -72,19 +77,41 @@ func layout():
 	unit = (560.0 if mobile else 608.0)/Balance.SIZE
 	origin = pad+(Vector2(40,322) if mobile else Vector2(70,56))
 	field.configure(origin,unit)
+	watcher.arrange(origin,unit*Balance.SIZE,mobile,area)
 	aura.position = origin
 	aura.size = unit*Balance.SIZE
 	panel = pad+(Vector2(40,34) if mobile else Vector2(736,62))
 	tray = panel+(Vector2(0,892) if mobile else Vector2(0,360))
 	var controls := panel+(Vector2(394,0) if mobile else Vector2(164,548))
 	buttons = [Rect2(controls,Vector2(72,66)),Rect2(controls+Vector2(90,0),Vector2(72,66))]
-	action = Rect2(area/2+Vector2(-166,176),Vector2(332,76))
+	update_actions()
+	watcher.blocked = [Rect2(panel+Vector2(0,84 if mobile else 163),Vector2(560 if mobile else 486,178 if mobile else 183)),Rect2(tray,Vector2(560 if mobile else 486,156)),buttons[0],buttons[1]]
 	slots.clear()
 	var spacing := 190 if mobile else 166
 	for i in 3:
 		slots.append(Rect2(tray+Vector2(i*spacing,0),Vector2(spacing-12,156)))
 	cancel(false)
 	returning = 0
+	queue_redraw()
+
+func can_revive() -> bool:
+	return game.over and not game.revived
+
+func update_actions():
+	action = Rect2(area/2+Vector2(-166,132 if can_revive() else 176),Vector2(332,76))
+	revive_button = Rect2(area/2+Vector2(-166,222),Vector2(332,74))
+	watcher.visible = not game.paused and not game.over
+
+func revive():
+	var cells := game.revive()
+	if cells.is_empty(): return
+	clear_feedback()
+	rescue_cells = cells
+	rescue_time = 0.38
+	watcher.cheer = 0.7
+	update_actions()
+	platform.gameplay_start()
+	sound(6)
 	queue_redraw()
 
 func sound(id: int):
@@ -95,6 +122,16 @@ func restart():
 	game.restart()
 	platform.gameplay_start()
 	record = false
+	clear_feedback()
+	update_actions()
+	deal = 0.18
+	sound(4)
+	queue_redraw()
+
+func clear_feedback():
+	rescue_time = 0.0
+	rescue_cells.clear()
+	watcher.cheer = 0.0
 	aura.reset()
 	combo_view.pop = 0
 	combo_view.warning = 0
@@ -105,13 +142,13 @@ func restart():
 	drag.reset()
 	returning = 0
 	bounce = 0
-	deal = 0.18
-	sound(4)
-	queue_redraw()
+	deal = 0
+	grab = 0
 
 func pause_toggle():
 	cancel(false)
 	game.paused = not game.paused
+	update_actions()
 	if game.paused: platform.gameplay_stop()
 	else: platform.gameplay_start()
 	queue_redraw()
@@ -145,6 +182,9 @@ func drop():
 		cancel()
 		return
 	hint = false
+	if drag.owner != P.MOUSE: watcher.target = drag.grid_center(origin,unit)
+	if result.count: watcher.cheer = 0.52
+	update_actions()
 	if result.combo.up: combo_view.pop = 1.0
 	combo_view.warning = 1.0 if result.combo.warning or result.combo.lost else 0.0
 	bounce = 0.16
@@ -180,9 +220,12 @@ func pick(index: int, source: int):
 		queue_redraw()
 
 func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
+	if source == P.MOUSE and drag.owner < 0: watcher.target = pos
 	if pressed and drag.owner == P.NONE:
 		if game.over or game.paused:
-			if action.has_point(pos):
+			if can_revive() and revive_button.has_point(pos):
+				revive()
+			elif action.has_point(pos):
 				if game.over: restart()
 				else: pause_toggle()
 			return
@@ -201,6 +244,7 @@ func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
 					drag.pressed_at = pos
 	if drag.owner == source:
 		drag.point(pos,origin,unit,game.board)
+		if source >= 0: watcher.target = drag.target(origin,unit)
 		if released: drop()
 		queue_redraw()
 
@@ -214,7 +258,9 @@ func _input(event: InputEvent):
 			if drag.slot >= 0: cancel()
 			elif not game.over and not event.echo: pause_toggle()
 		elif game.over or game.paused:
-			if key == KEY_ENTER and not event.echo:
+			if key == KEY_R and can_revive() and not event.echo:
+				revive()
+			elif key == KEY_ENTER and not event.echo:
 				if game.over: restart()
 				else: pause_toggle()
 		elif key in [KEY_1,KEY_2,KEY_3] and not event.echo:
@@ -241,10 +287,16 @@ func _input(event: InputEvent):
 func _process(dt):
 	if game.paused: return
 	if not game.over:
+		if drag.owner == P.KEYBOARD: watcher.target = drag.grid_center(origin,unit)
+		watcher.advance(dt,drag.slot>=0)
 		var previous := aura.power
 		aura.advance(dt,game.combo.level)
 		if previous != aura.power: queue_redraw()
 	if game.combo.level == ComboConfig.MAX_LEVEL and not game.over: queue_redraw()
+	if rescue_time>0:
+		rescue_time = maxf(0,rescue_time-dt)
+		if rescue_time==0: rescue_cells.clear()
+		queue_redraw()
 	if combo_view.warning<=0 and combo_view.pop<=0 and drag.slot < 0 and maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
 	if drag.slot >= 0:
 		drag.animate(drag.target(origin,unit),unit,dt)
@@ -329,7 +381,7 @@ func hud():
 				size = lerpf(size,unit,t)
 			shape(piece,pos,size,piece.color)
 	if hint and drag.slot < 0:
-		label_at("Drag a piece onto the board.",tray+Vector2(width/2,173),23,MUTED)
+		label_at("Drag both bars into the same row.",tray+Vector2(width/2,173),23,MUTED)
 
 func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0, angle := 0.0):
 	for p in piece.cells:
@@ -452,11 +504,18 @@ func _draw():
 				block(cell(p),unit*1.10,tint,0.42*aura.power)
 			block(cell(p),unit,tint)
 	for fx in effects: burst(fx)
+	if rescue_time>0:
+		var t := rescue_time/0.38
+		for p in rescue_cells:
+			if game.board.occupied.has(p): continue
+			block(cell(p),unit*t,rescue_cells[p],t,t-1.0)
+			draw_arc(cell(p),unit*(0.66-0.42*t),0,TAU,22,Color("00ffa3",t),3,true)
 	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))
-		var m := area/2
-		box(Rect2(m-Vector2(270,282),Vector2(540,564)),Color("11182d"),Color("6856ce"),3,24)
+		var half := 326 if can_revive() else 282
+		var m := area/2-Vector2(0,half-282)
+		box(Rect2(area/2-Vector2(270,half),Vector2(540,half*2)),Color("11182d"),Color("6856ce"),3,24)
 		label_at("GAME OVER" if game.over else "PAUSED",m-Vector2(0,228),48,WHITE,title,460)
 		label_at(str(game.score.value),m-Vector2(0,146),60,C,title,460)
 		label_at("NEW RECORD" if game.over and record else "SCORE",m-Vector2(0,87),26,GOLD if game.over and record else MUTED,title)
@@ -469,3 +528,9 @@ func _draw():
 			draw_string(title,row+Vector2(20,9),values[i],HORIZONTAL_ALIGNMENT_RIGHT,196,26,WHITE)
 		box(action,C,Color.WHITE,2,14)
 		label_at("PLAY AGAIN" if game.over else "RESUME",action.get_center(),30,Color("08122a"),title)
+		if can_revive():
+			var mint := Color("00ffa3")
+			box(revive_button,Color("103537"),mint,2,14)
+			var mid := revive_button.get_center()
+			label_at("REVIVE",mid-Vector2(0,11),27,mint,title)
+			label_at("Free  •  Once per game",mid+Vector2(0,18),19,WHITE)

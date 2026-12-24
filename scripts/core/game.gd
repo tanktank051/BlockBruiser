@@ -11,13 +11,17 @@ var score: ScoreManager
 var hand: Array[Piece]
 var over := false
 var paused := false
+var tray_index := 0
+var revived := false
 
 func restart():
 	board = BoardModel.new()
 	combo = ComboManager.new()
 	stats = RunStats.new()
 	score = ScoreManager.new()
-	hand = generator.deal(true)
+	revived = false
+	tray_index = 0
+	hand = generator.opening(tray_index)
 	over = false
 	paused = false
 
@@ -37,6 +41,16 @@ func play(slot: int, at: Vector2i) -> Dictionary:
 	hand[slot] = null
 	result.refill = hand.count(null) == 3
 	if result.refill:
-		hand = generator.deal()
+		tray_index += 1
+		hand = generator.opening(tray_index)
 	over = not can_continue()
 	return result
+
+func revive() -> Dictionary:
+	if not over or revived: return {}
+	var removed := board.rescue(hand)
+	if removed.is_empty(): return {}
+	revived = true
+	over = false
+	combo = ComboManager.new()
+	return removed

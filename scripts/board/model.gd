@@ -50,3 +50,26 @@ func place(piece: Piece, at: Vector2i) -> Dictionary:
 	for p in result.cells:
 		occupied.erase(p)
 	return result
+
+# Clear a dense pocket large enough for at least one remaining piece.
+func rescue(hand: Array) -> Dictionary:
+	var best := {}
+	var sizes := []
+	for piece in hand:
+		if not piece: continue
+		var size := Vector2i(3,3)
+		if piece.bounds.x>3: size = Vector2i(piece.bounds.x,2)
+		if piece.bounds.y>3: size = Vector2i(2,piece.bounds.y)
+		size = size.max(piece.bounds)
+		if size in sizes: continue
+		sizes.append(size)
+		for y in N-size.y+1:
+			for x in N-size.x+1:
+				var patch := {}
+				for j in size.y:
+					for i in size.x:
+						var p := Vector2i(x+i,y+j)
+						if occupied.has(p): patch[p] = occupied[p]
+				if patch.size()>best.size(): best = patch
+	for p in best: occupied.erase(p)
+	return best

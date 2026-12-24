@@ -16,3 +16,10 @@ const POOL := {
 	"T":["111/010",3,2,4], "Z":["110/011",2,4,2],
 	"S":["011/110",2,3,2], "step":["110/111",2,1,4]
 }
+
+# Three complementary trays, then normal weighted play.
+const OPENING := [
+	["three0","five0","box0"],
+	["three0","three0","duo0"],
+	["four0","three0","five0"]
+]

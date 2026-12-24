@@ -48,7 +48,8 @@ func _init():
 		for y in 8:
 			if x != y: b.occupied[Vector2i(x,y)] = Color.WHITE
 	b.occupied.erase(Vector2i(0,1))
-	check(b.has_move([g.generator.deal(true)[1]]),"unique corner")
+	var corner := g.generator.pool.filter(func(piece): return piece.id=="corner0")[0] as Piece
+	check(b.has_move([corner]),"unique corner")
 	b.occupied[Vector2i(0,1)] = Color.WHITE
 	check(not b.has_move([square,null]) and b.has_move([square,dot]),"blocked")
 	g.restart()
