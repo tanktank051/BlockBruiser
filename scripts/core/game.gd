@@ -3,6 +3,8 @@ extends RefCounted
 
 const ComboManager = preload("res://scripts/scoring/combo_manager.gd")
 const RunStats = preload("res://scripts/scoring/run_stats.gd")
+const Energy = preload("res://scripts/energy/energy_manager.gd")
+var energy: Energy
 var combo: ComboManager
 var stats: RunStats
 var generator := PieceGenerator.new()
@@ -15,6 +17,7 @@ var tray_index := 0
 var revived := false
 
 func restart():
+	energy = Energy.new()
 	board = BoardModel.new()
 	combo = ComboManager.new()
 	stats = RunStats.new()
@@ -37,6 +40,9 @@ func play(slot: int, at: Vector2i) -> Dictionary:
 		return {}
 	result.combo = combo.advance(result.count)
 	stats.track(result.count,result.combo)
+	result.energy = energy.gain(result.count,combo.level,board.occupied.is_empty())
+	stats.earned += result.energy
+	stats.destroyed += result.cells.size()
 	score.add(piece.count,result.combo.bonus)
 	hand[slot] = null
 	result.refill = hand.count(null) == 3

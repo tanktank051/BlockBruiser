@@ -12,6 +12,7 @@ var aura := preload("res://scripts/board/combo_effects.gd").new()
 var watcher := preload("res://scripts/board/watcher.gd").new()
 var rescue_cells := {}
 var rescue_time := 0.0
+var meter := preload("res://scripts/ui/energy_bar.gd").new()
 var title := FontVariation.new()
 var game := GameManager.new()
 var drag := PieceController.new()
@@ -124,6 +125,8 @@ func sound(id: int):
 
 func restart():
 	game.restart()
+	meter.shown = 0
+	meter.sparks.clear()
 	platform.gameplay_start()
 	record = false
 	watcher.reset()
@@ -189,6 +192,7 @@ func drop():
 		cancel()
 		return
 	hint = false
+	meter.add(result.cells,result.energy)
 	watcher.mood.react(result.count,result.combo.lost,not record and game.score.value>save.best)
 	var free := Balance.SIZE*Balance.SIZE-game.board.occupied.size()
 	watcher.mood.danger = free<=16
@@ -302,6 +306,9 @@ func _input(event: InputEvent):
 
 func _process(dt):
 	if game.paused: return
+	if meter.shown!=game.energy.value or not meter.sparks.is_empty() or game.energy.value==meter.Rules.CAP:
+		meter.update(dt,game.energy.value)
+		queue_redraw()
 	if game.over: watcher.advance(dt,false)
 	if not game.over:
 		if drag.owner == P.KEYBOARD: watcher.target = drag.grid_center(origin,unit)
@@ -528,6 +535,7 @@ func _draw():
 			if game.board.occupied.has(p): continue
 			block(cell(p),unit*t,rescue_cells[p],t,t-1.0)
 			draw_arc(cell(p),unit*(0.66-0.42*t),0,TAU,22,Color("00ffa3",t),3,true)
+	if not hint: meter.draw(self,tray+Vector2(0,174),560 if mobile else 486)
 	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))
