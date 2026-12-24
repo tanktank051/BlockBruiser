@@ -12,6 +12,7 @@ var aura := preload("res://scripts/board/combo_effects.gd").new()
 var watcher := preload("res://scripts/board/watcher.gd").new()
 var rescue_cells := {}
 var rescue_time := 0.0
+var powers := preload("res://scripts/ui/ability_bar.gd").new()
 var meter := preload("res://scripts/ui/energy_bar.gd").new()
 var title := FontVariation.new()
 var game := GameManager.new()
@@ -70,7 +71,7 @@ func _ready():
 func layout():
 	var size := get_viewport_rect().size
 	mobile = size.x/size.y < 1.28
-	var base := Vector2(640,1168) if mobile else Vector2(1280,720)
+	var base := Vector2(640,1320) if mobile else Vector2(1280,720)
 	scale = Vector2.ONE*minf(size.x/base.x,size.y/base.y)
 	area = size/scale
 	canvas.size = area
@@ -81,16 +82,17 @@ func layout():
 	watcher.arrange(origin,unit*Balance.SIZE,mobile,area)
 	aura.position = origin
 	aura.size = unit*Balance.SIZE
-	panel = pad+(Vector2(40,34) if mobile else Vector2(736,62))
-	tray = panel+(Vector2(0,892) if mobile else Vector2(0,360))
-	var controls := panel+(Vector2(394,0) if mobile else Vector2(164,548))
+	panel = pad+(Vector2(40,34) if mobile else Vector2(736,22))
+	tray = panel+(Vector2(0,892) if mobile else Vector2(0,288))
+	var controls := panel+(Vector2(394,0) if mobile else Vector2(324,10))
 	buttons = [Rect2(controls,Vector2(72,66)),Rect2(controls+Vector2(90,0),Vector2(72,66))]
 	update_actions()
-	watcher.blocked = [Rect2(panel+Vector2(0,84 if mobile else 163),Vector2(560 if mobile else 486,178 if mobile else 183)),Rect2(tray,Vector2(560 if mobile else 486,156)),buttons[0],buttons[1]]
+	watcher.blocked = [Rect2(panel+Vector2(0,84 if mobile else 96),Vector2(560 if mobile else 486,178 if mobile else 184)),Rect2(tray,Vector2(560 if mobile else 486,325)),buttons[0],buttons[1]]
 	slots.clear()
 	var spacing := 190 if mobile else 166
 	for i in 3:
 		slots.append(Rect2(tray+Vector2(i*spacing,0),Vector2(spacing-12,156)))
+	powers.layout(self)
 	cancel(false)
 	returning = 0
 	queue_redraw()
@@ -125,6 +127,8 @@ func sound(id: int):
 
 func restart():
 	game.restart()
+	powers.prior = 0
+	powers.flash.fill(0.0)
 	meter.shown = 0
 	meter.sparks.clear()
 	platform.gameplay_start()
@@ -138,6 +142,7 @@ func restart():
 	queue_redraw()
 
 func clear_feedback():
+	powers.cancel(self)
 	rescue_time = 0.0
 	rescue_cells.clear()
 	watcher.cheer = 0.0
@@ -165,6 +170,7 @@ func pause_toggle():
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		focused = false
+		powers.cancel(self)
 		cancel(false)
 		synth.stop()
 		platform.gameplay_stop()
@@ -238,6 +244,7 @@ func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
 	if source == P.MOUSE and drag.owner < 0: watcher.target = pos
 	if not game.paused and not game.over:
 		watcher.mood.wake()
+		if drag.owner==P.NONE and powers.pointer(self,pos,pressed): return
 		if drag.owner==P.NONE and not released:
 			watcher.touch(pos,pressed)
 	if pressed and drag.owner == P.NONE:
@@ -274,6 +281,7 @@ func _input(event: InputEvent):
 	if event is InputEventKey and event.pressed:
 		watcher.mood.wake()
 		var key: int = event.keycode
+		if not game.paused and not game.over and drag.owner==P.NONE and powers.key(self,key,event.echo): return
 		if key == KEY_ESCAPE:
 			if drag.slot >= 0: cancel()
 			elif not game.over and not event.echo: pause_toggle()
@@ -293,7 +301,9 @@ func _input(event: InputEvent):
 				queue_redraw()
 			elif key in [KEY_SPACE,KEY_ENTER]: drop()
 	elif event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed: cancel()
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			if powers.mode>=0: powers.cancel(self)
+			else: cancel()
 		elif event.button_index == MOUSE_BUTTON_LEFT: pointer(event.position/scale,P.MOUSE,event.pressed,not event.pressed)
 	elif event is InputEventMouseMotion:
 		pointer(event.position/scale,P.MOUSE,false,false)
@@ -306,6 +316,7 @@ func _input(event: InputEvent):
 
 func _process(dt):
 	if game.paused: return
+	powers.advance(self,dt)
 	if meter.shown!=game.energy.value or not meter.sparks.is_empty() or game.energy.value==meter.Rules.CAP:
 		meter.update(dt,game.energy.value)
 		queue_redraw()
@@ -366,12 +377,14 @@ func logo():
 			label_at("BRUISER",mid+Vector2(-4,78+depth),85,C if not depth else Color("045ba0"),title,480)
 
 func hud():
+	if not mobile: draw_set_transform(panel*0.39,0,Vector2.ONE*0.61)
 	logo()
+	draw_set_transform(Vector2.ZERO)
 	var width := 560 if mobile else 486
-	var top := panel+Vector2(0,84 if mobile else 163)
+	var top := panel+Vector2(0,84 if mobile else 96)
 	for i in 2:
 		var tint := C if i == 0 else GOLD
-		var rect := Rect2(top+Vector2((width/2+7)*i,0),Vector2(width/2-7,92 if mobile else 99))
+		var rect := Rect2(top+Vector2((width/2+7)*i,0),Vector2(width/2-7,92 if mobile else 94))
 		box(rect,Color("111932"),Color("30416a"),2,15)
 		var mid := rect.get_center()
 		var tag := mid+Vector2(0,-22 if mobile else -25)
@@ -381,7 +394,7 @@ func hud():
 			draw_colored_polygon(PackedVector2Array([a+Vector2(-10,-6),a+Vector2(-5,-1),a+Vector2(0,-9),a+Vector2(5,-1),a+Vector2(10,-6),a+Vector2(8,6),a+Vector2(-8,6)]),GOLD)
 		label_at(str(game.score.value if i == 0 else save.best),mid+Vector2(0,16),int((39 if mobile else 45)+((1-i)*6*sin(PI*bounce/0.16))),WHITE,title,210)
 		box(buttons[i],Color("151e39"),Color("364975"),2,16)
-	var strip := panel+Vector2(0,188 if mobile else 274)
+	var strip := panel+Vector2(0,188 if mobile else 202)
 	combo_view.draw(self,Rect2(strip,Vector2(width,70)))
 	var pause_center := buttons[0].get_center()
 	for x in [-9,3]:
@@ -405,8 +418,8 @@ func hud():
 				pos = pos.lerp(back_pos,t)
 				size = lerpf(size,unit,t)
 			shape(piece,pos,size,piece.color)
-	if hint and drag.slot < 0:
-		label_at("Drag both bars into the same row.",tray+Vector2(width/2,173),23,MUTED)
+	if powers.mode<0 and hint and drag.slot < 0:
+		label_at("Drag both bars into the same row.",tray+Vector2(width/2,340),23,MUTED)
 
 func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0, angle := 0.0):
 	for p in piece.cells:
@@ -535,7 +548,8 @@ func _draw():
 			if game.board.occupied.has(p): continue
 			block(cell(p),unit*t,rescue_cells[p],t,t-1.0)
 			draw_arc(cell(p),unit*(0.66-0.42*t),0,TAU,22,Color("00ffa3",t),3,true)
-	if not hint: meter.draw(self,tray+Vector2(0,174),560 if mobile else 486)
+	meter.draw(self,tray+Vector2(0,184),560 if mobile else 486)
+	powers.draw(self)
 	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))
