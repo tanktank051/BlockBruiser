@@ -38,6 +38,9 @@ func run():
 	var lines := 0
 	for i in 20:
 		while not ui.game.over and moves < 3000:
+			if not ui.game.rescues.is_empty():
+				ui.end_run()
+				break
 			var found := false
 			for slot in 3:
 				var p = ui.game.hand[slot]

@@ -15,8 +15,23 @@ var over := false
 var paused := false
 var tray_index := 0
 var revived := false
+var rescues := []
+const Solver = preload("res://scripts/abilities/last_stand.gd")
+
+func evaluate():
+	rescues.clear()
+	if not board.has_move(hand):
+		rescues = Solver.new().options(board,hand,energy.value)
+		over = rescues.is_empty()
+	else: over = false
+
+func surrender():
+	if not rescues.is_empty() and not paused:
+		rescues.clear()
+		over = true
 
 func restart():
+	rescues.clear()
 	energy = Energy.new()
 	board = BoardModel.new()
 	combo = ComboManager.new()
@@ -29,7 +44,7 @@ func restart():
 	paused = false
 
 func can_continue() -> bool:
-	return board.has_move(hand)
+	return not over and (not rescues.is_empty() or board.has_move(hand))
 
 func play(slot: int, at: Vector2i) -> Dictionary:
 	if paused or over or not hand[slot]:
@@ -49,7 +64,7 @@ func play(slot: int, at: Vector2i) -> Dictionary:
 	if result.refill:
 		tray_index += 1
 		hand = generator.opening(tray_index)
-	over = not can_continue()
+	evaluate()
 	return result
 
 func revive() -> Dictionary:

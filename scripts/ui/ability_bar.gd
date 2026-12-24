@@ -6,6 +6,7 @@ const COUNT := 4
 var vertical := false
 var aiming := false
 var flip: Rect2
+var give_up: Rect2
 var mode := -1
 var slot := -1
 var removed := []
@@ -25,6 +26,7 @@ func layout(ui):
 	center = ui.origin+Vector2.ONE*ui.unit*Balance.SIZE/2
 	ok = Rect2(center+Vector2(12,173),Vector2(212,66))
 	back = Rect2(center+Vector2(-224,173),Vector2(212,66))
+	give_up = Rect2(center+Vector2(-114,22),Vector2(228,56))
 	cancel(ui)
 
 func cancel(ui):
@@ -33,7 +35,7 @@ func cancel(ui):
 	vertical = false
 	aiming = false
 	removed.clear()
-	ui.watcher.visible = not ui.game.paused
+	ui.watcher.visible = not ui.game.paused and ui.game.rescues.is_empty()
 	ui.queue_redraw()
 
 func advance(ui,dt: float):
@@ -82,6 +84,7 @@ func confirm(ui):
 	ui.sound(3)
 	ui.watcher.cheer = 0.6
 	ui.update_actions()
+	if ui.game.over: ui.end_run()
 
 func toggle(ui,p: Vector2i):
 	if not p in ui.game.hand[slot].cells: return
@@ -125,7 +128,11 @@ func pointer(ui,pos: Vector2,pressed: bool,released := false) -> bool:
 		if buttons[i].has_point(pos):
 			select(ui,i)
 			return true
-	if mode<0: return false
+	if mode<0:
+		if not ui.game.rescues.is_empty() and give_up.has_point(pos):
+			ui.end_run()
+			return true
+		return false
 	for i in 3:
 		if ui.slots[i].has_point(pos):
 			choose(ui,i)
@@ -154,6 +161,9 @@ func key(ui,k: int,echo: bool) -> bool:
 			var step := -1 if k in [KEY_LEFT,KEY_UP] else 1
 			cursor = piece.cells[posmod(piece.cells.find(cursor)+step,piece.count)]
 			ui.queue_redraw()
+		return true
+	if k==KEY_X and not ui.game.rescues.is_empty() and mode<0:
+		ui.end_run()
 		return true
 	var i := A.KEYS.find(k)
 	if i>=0 and i<COUNT:
@@ -207,7 +217,9 @@ func draw(ui):
 		ui.label_at(A.NAMES[i],c+Vector2(0,6),20,tint,ui.BODY,rect.size.x-8)
 		ui.label_at(str(A.COST[i]),c+Vector2(0,31),23,ui.WHITE)
 		if not ui.mobile: ui.label_at("QWER"[i],rect.position+Vector2(14,15),17,ui.MUTED)
-	if mode<0: return
+	if mode<0:
+		if not ui.game.rescues.is_empty(): stand(ui)
+		return
 	if mode>=A.LIGHTNING:
 		draw_target(ui)
 		return
@@ -229,6 +241,14 @@ func draw(ui):
 		if p in removed:
 			for s in [-1,1]: ui.draw_line(pos-Vector2(17,17*s),pos+Vector2(17,17*s),Color.WHITE,4,true)
 	actions(ui,valid)
+
+func stand(ui):
+	ui.draw_rect(Rect2(ui.origin,Vector2.ONE*ui.unit*Balance.SIZE),Color(0,0,0.07,0.55))
+	ui.box(Rect2(center-Vector2(240,110),Vector2(480,220)),Color("111932"),ui.GOLD,2,20)
+	ui.label_at("LAST STAND",center-Vector2(0,64),35,ui.GOLD,ui.title)
+	ui.label_at("No moves — use an ability",center-Vector2(0,13),29)
+	ui.box(give_up,Color("30395c"))
+	ui.label_at("END RUN  [X]" if not ui.mobile else "END RUN",give_up.get_center(),24)
 
 func actions(ui,valid: bool):
 	ui.box(back,Color("263558"))

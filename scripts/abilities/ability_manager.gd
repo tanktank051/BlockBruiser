@@ -12,6 +12,7 @@ static func selectable(piece: Piece, id: int) -> bool:
 
 static func available(game, id: int) -> bool:
 	if game.over or game.paused or id<0 or id>=A.COST.size() or game.energy.value<A.COST[id]: return false
+	if not game.rescues.is_empty() and not id in game.rescues: return false
 	if id>=A.LIGHTNING: return not game.board.occupied.is_empty()
 	for piece in game.hand:
 		if selectable(piece,id): return true
@@ -26,6 +27,7 @@ static func use(game, id: int, slot: int, removed: Array) -> Dictionary:
 	game.hand[slot] = next
 	game.energy.value -= A.COST[id]
 	game.stats.used += 1
+	game.evaluate()
 	return {"id":id,"slot":slot,"old":piece}
 
 static func area(id: int, at: Vector2i, vertical: bool) -> Rect2i:
@@ -49,4 +51,5 @@ static func strike(game,id: int,at: Vector2i,vertical: bool) -> Dictionary:
 	game.energy.value -= A.COST[id]
 	game.stats.used += 1
 	game.stats.destroyed += cells.size()
+	game.evaluate()
 	return {"id":id,"cells":cells,"area":region,"vertical":vertical}

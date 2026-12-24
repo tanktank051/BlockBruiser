@@ -103,7 +103,7 @@ func can_revive() -> bool:
 func update_actions():
 	action = Rect2(area/2+Vector2(-166,132 if can_revive() else 176),Vector2(332,76))
 	revive_button = Rect2(area/2+Vector2(-166,222),Vector2(332,74))
-	watcher.visible = not game.paused
+	watcher.visible = not game.paused and game.rescues.is_empty()
 	watcher.mood.defeated = game.over
 	watcher.loss_offset = -272 if can_revive() else -228
 
@@ -233,7 +233,16 @@ func drop():
 		sound(4 if result.refill else 1)
 	queue_redraw()
 
+func end_run():
+	game.surrender()
+	if game.over:
+		platform.gameplay_stop()
+		update_actions()
+		sound(6 if record else 5)
+		queue_redraw()
+
 func pick(index: int, source: int):
+	if not game.rescues.is_empty(): return
 	if drag.begin(index,source,game):
 		grab = 0.14
 		if index == back_slot: returning = 0
@@ -559,13 +568,13 @@ func _draw():
 		label_at("GAME OVER" if game.over else "PAUSED",m+Vector2(40 if game.over else 0,-228),44,WHITE,title,384)
 		label_at(str(game.score.value),m-Vector2(0,146),60,C,title,460)
 		label_at("NEW RECORD" if game.over and record else "SCORE",m-Vector2(0,87),26,GOLD if game.over and record else MUTED,title)
-		var labels := ["BEST","LINES CLEARED","BEST COMBO","LONGEST STREAK"]
-		var values := [str(save.best),str(game.stats.lines),"×%d" % game.stats.best_combo,str(game.stats.longest_streak)]
-		for i in 4:
-			var row := m+Vector2(0,-29+i*51)
-			draw_line(row-Vector2(218,25),row+Vector2(218,-25),Color("2a385d"),1)
-			draw_string(BODY,row+Vector2(-216,9),labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,26,MUTED)
-			draw_string(title,row+Vector2(20,9),values[i],HORIZONTAL_ALIGNMENT_RIGHT,196,26,WHITE)
+		var labels := ["BEST","LINES CLEARED","BEST COMBO","LONGEST STREAK","ENERGY EARNED","ABILITIES USED","BLOCKS DESTROYED"]
+		var values := [str(save.best),str(game.stats.lines),"×%d" % game.stats.best_combo,str(game.stats.longest_streak),str(game.stats.earned),str(game.stats.used),str(game.stats.destroyed)]
+		for i in labels.size():
+			var row := m+Vector2(0,-40+i*31)
+			draw_line(row-Vector2(218,15),row+Vector2(218,-15),Color("2a385d"),1)
+			draw_string(BODY,row+Vector2(-216,9),labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,22,MUTED)
+			draw_string(title,row+Vector2(20,9),values[i],HORIZONTAL_ALIGNMENT_RIGHT,196,22,WHITE)
 		box(action,C,Color.WHITE,2,14)
 		label_at("PLAY AGAIN" if game.over else "RESUME",action.get_center(),30,Color("08122a"),title)
 		if can_revive():
