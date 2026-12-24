@@ -52,7 +52,7 @@ func select(ui,id: int):
 	if mode==id:
 		cancel(ui)
 		return
-	if not Manager.available(ui.game,id):
+	if (ui.practice.saved and id!=ui.practice.lesson) or not Manager.available(ui.game,id):
 		ui.sound(2)
 		return
 	cancel(ui)
@@ -79,6 +79,9 @@ func choose(ui,i: int):
 	ui.queue_redraw()
 
 func confirm(ui):
+	if ui.practice.saved and not ui.practice.target_ok(self):
+		ui.sound(2)
+		return
 	var result := Manager.strike(ui.game,mode,cursor,vertical) if mode>=A.LIGHTNING else Manager.use(ui.game,mode,slot,removed)
 	if result.is_empty():
 		ui.sound(2)
@@ -207,12 +210,12 @@ func draw_target(ui):
 		ui.box(flip,Color("30395c"))
 		ui.label_at("↔  ROW" if not vertical else "↕  COLUMN",flip.get_center(),26,tint)
 	else: ui.label_at("HAMMER",flip.get_center(),24,tint)
-	actions(ui,count>0)
+	actions(ui,count>0 and (not ui.practice.saved or ui.practice.target_ok(self)))
 
 func draw(ui):
 	for i in COUNT:
 		var rect := buttons[i]
-		var active := Manager.available(ui.game,i)
+		var active: bool = Manager.available(ui.game,i) and (not ui.practice.saved or ui.practice.lesson==i)
 		var tint: Color = A.TINT[i] if active else Color("8291b3")
 		ui.box(rect,tint.darkened(0.73) if i==mode else Color("111932"),tint if active else Color("324168"),3 if i==mode else 2,14)
 		if flash[i]>0: ui.draw_rect(rect.grow(-6),Color(tint,flash[i]*0.55))

@@ -52,7 +52,6 @@ func update(ui,dt: float):
 	w.position = origin.lerp(pos,t).lerp(w.position,out)
 	w.scale = Vector2.ONE*lerpf(lerpf(1,size,t),1,out)
 	w.modulate.a = 1.0
-	w.face.set_shader_parameter("mask_rect",Vector4.ZERO)
 	w.face.set_shader_parameter("tint",Vector3(tint.r,tint.g,tint.b))
 	w.face.set_shader_parameter("gaze",((goal-w.position)/70).limit_length(1))
 	if age>=impact and not impact_played:

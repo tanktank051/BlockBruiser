@@ -11,7 +11,6 @@ uniform float sleepy;
 uniform float stars;
 uniform float tears;
 uniform float age;
-uniform vec4 mask_rect;
 
 float cube(vec3 p){
 	vec3 q=abs(p)-vec3(.445,.445,.375);
@@ -78,6 +77,5 @@ void fragment(){
 		rgb=mix(rgb,vec3(.025,.56,1.),tears*front*(1.-smoothstep(.032,.045,length(tear))));
 		col=vec4(rgb,1.);
 	}
-	if(SCREEN_UV.x>mask_rect.x && SCREEN_UV.y>mask_rect.y && SCREEN_UV.x<mask_rect.z && SCREEN_UV.y<mask_rect.w){ col.a=0.; }
 	COLOR=vec4(col.rgb,col.a*COLOR.a);
 }

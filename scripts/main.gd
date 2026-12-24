@@ -32,6 +32,7 @@ var slots: Array[Rect2]
 var action: Rect2
 var revive_button: Rect2
 var record := false
+var practice := preload("res://scripts/ui/practice.gd").new()
 var guide := preload("res://scripts/ui/first_meeting.gd").new()
 var focused := true
 var grab := 0.0
@@ -93,6 +94,7 @@ func layout():
 	for i in 3:
 		slots.append(Rect2(tray+Vector2(i*spacing,0),Vector2(spacing-12,156)))
 	powers.layout(self)
+	practice.layout(self)
 	cancel(false)
 	returning = 0
 	queue_redraw()
@@ -102,6 +104,7 @@ func can_revive() -> bool:
 
 func update_actions():
 	action = Rect2(area/2+Vector2(-166,132 if can_revive() else 176),Vector2(332,76))
+	if game.paused and not practice.saved: action = Rect2(area/2+Vector2(11,176),Vector2(231,76))
 	revive_button = Rect2(area/2+Vector2(-166,222),Vector2(332,74))
 	watcher.visible = not game.paused and game.rescues.is_empty()
 	watcher.mood.defeated = game.over
@@ -127,6 +130,7 @@ func sound(id: int):
 
 func restart():
 	game.restart()
+	practice.offer = false
 	guide.begin(self)
 	powers.prior = 0
 	powers.flash.fill(0.0)
@@ -194,15 +198,28 @@ func cancel(animate := true):
 	queue_redraw()
 
 func drop():
+	if practice.saved and (game.stats.used==0 or drag.at!=practice.GOALS[practice.lesson].position):
+		cancel()
+		return
 	var result := game.play(drag.slot,drag.at)
 	if result.is_empty():
 		watcher.mood.sad = 0.65
 		sound(2)
 		cancel()
 		return
-	guide.placed(self,result)
+	if practice.saved:
+		practice.delay = 1.15
+		game.hand.fill(null)
+		game.rescues.clear()
+		game.over = false
+	else:
+		practice.offer = result.count>0 and not save.practice_seen and game.rescues.is_empty() and not game.over
+		if practice.offer:
+			save.practice_seen = true
+			save.persist()
+		guide.placed(self,result)
 	meter.add(result.cells,result.energy)
-	watcher.mood.react(result.count,result.combo.lost,not record and game.score.value>save.best)
+	watcher.mood.react(result.count,result.combo.lost,not practice.saved and not record and game.score.value>save.best)
 	update_danger()
 	if drag.owner != P.MOUSE: watcher.target = drag.grid_center(origin,unit)
 	if result.count: watcher.cheer = 0.52
@@ -217,7 +234,7 @@ func drop():
 	if result.refill:
 		deal = 0.18
 		returning = 0
-	if game.score.value > save.best:
+	if not practice.saved and game.score.value > save.best:
 		record = true
 		save.best = game.score.value
 		save.persist()
@@ -248,6 +265,7 @@ func end_run():
 		queue_redraw()
 
 func pick(index: int, source: int):
+	if practice.saved and (game.stats.used==0 or practice.delay>0): return
 	if not game.rescues.is_empty(): return
 	if drag.begin(index,source,game):
 		powers.fx.stop()
@@ -258,6 +276,7 @@ func pick(index: int, source: int):
 
 func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
 	if source == P.MOUSE and drag.owner < 0: watcher.target = pos
+	if pressed and drag.owner==P.NONE and practice.pointer(self,pos): return
 	if not game.paused and not game.over:
 		watcher.mood.wake()
 		if drag.owner==P.NONE and powers.pointer(self,pos,pressed,released): return
@@ -297,6 +316,14 @@ func _input(event: InputEvent):
 	if event is InputEventKey and event.pressed:
 		watcher.mood.wake()
 		var key: int = event.keycode
+		if key==KEY_T and not game.over and not practice.saved and drag.owner==P.NONE and powers.mode<0:
+			practice.start(self)
+			return
+		if practice.saved and not game.paused:
+			if key==KEY_ESCAPE and powers.mode<0 and drag.owner==P.NONE:
+				practice.exit_lesson(self)
+				return
+			if practice.delay>0: return
 		if not game.paused and not game.over and drag.owner==P.NONE and powers.key(self,key,event.echo): return
 		if key == KEY_ESCAPE:
 			if drag.slot >= 0: cancel()
@@ -335,7 +362,8 @@ func _process(dt):
 	if game.paused: return
 	watcher.mood.charged = game.energy.value==meter.Rules.CAP
 	powers.advance(self,dt)
-	guide.advance(self,dt)
+	if practice.saved: practice.advance(self,dt)
+	else: guide.advance(self,dt)
 	if meter.shown!=game.energy.value or not meter.sparks.is_empty() or game.energy.value==meter.Rules.CAP:
 		meter.update(dt,game.energy.value)
 		queue_redraw()
@@ -345,6 +373,10 @@ func _process(dt):
 		var invalid := drag.slot>=0 and not drag.valid and Rect2(origin,Vector2.ONE*unit*Balance.SIZE).has_point(drag.center)
 		watcher.advance(dt,drag.slot>=0,game.combo.level,invalid)
 		powers.fx.update(self,dt)
+		if practice.saved and not powers.fx.active():
+			watcher.position = panel+Vector2(48,131 if mobile else 142)
+			watcher.scale = Vector2.ONE*0.57
+			watcher.modulate.a = 1
 		var previous := aura.power
 		aura.advance(dt,game.combo.level)
 		if previous != aura.power: queue_redraw()
@@ -574,7 +606,8 @@ func _draw():
 			draw_arc(cell(p),unit*(0.66-0.42*t),0,TAU,22,Color("00ffa3",t),3,true)
 	meter.draw(self,tray+Vector2(0,184),560 if mobile else 486)
 	powers.draw(self)
-	guide.draw(self)
+	if not practice.saved: guide.draw(self)
+	practice.draw(self)
 	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))
@@ -591,6 +624,9 @@ func _draw():
 			draw_line(row-Vector2(218,15),row+Vector2(218,-15),Color("2a385d"),1)
 			draw_string(BODY,row+Vector2(-216,9),labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,22,MUTED)
 			draw_string(title,row+Vector2(20,9),values[i],HORIZONTAL_ALIGNMENT_RIGHT,196,22,WHITE)
+		if game.paused and not practice.saved:
+			box(practice.replay,Color("193459"),C,2,14)
+			label_at("PRACTICE",practice.replay.get_center(),24,C,title,210)
 		box(action,C,Color.WHITE,2,14)
 		label_at("PLAY AGAIN" if game.over else "RESUME",action.get_center(),30,Color("08122a"),title)
 		if can_revive():

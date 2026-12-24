@@ -4,10 +4,10 @@ const Config = preload("res://resources/balance/combo.gd")
 var mood := preload("res://scripts/board/bru_reactions.gd").new()
 var color := Color("09d6ff")
 var loss_offset := -272
-var behind := false
 var target := Vector2.ZERO
 var cheer := 0.0
 var gaze := Vector2.ZERO
+var home := Vector2.ZERO
 var bounds := Vector2.ZERO
 var clock := 0.0
 var dance := 0.0
@@ -27,6 +27,7 @@ var blocked: Array[Rect2] = []
 var last_stop := -1
 
 func _ready():
+	z_index = 2
 	face.shader = preload("res://assets/watcher.gdshader")
 	material = face
 	add_child(mood)
@@ -35,14 +36,12 @@ func _ready():
 func reset():
 	mood.reset()
 	cheer = 0
-	behind = false
 	modulate.a = 1.0
 	scale = Vector2.ONE
 	turn = 0
 	dance = 0
 	color = Color("09d6ff")
 	face.set_shader_parameter("tint",Vector3(color.r,color.g,color.b))
-	face.set_shader_parameter("mask_rect",Vector4.ZERO)
 
 func revive_at(at: Vector2):
 	reset()
@@ -63,11 +62,11 @@ func touch(point: Vector2, pressed: bool):
 		mood.last_point = Vector2.INF
 
 func arrange(origin: Vector2, width: float, portrait: bool, area: Vector2):
-	behind = false
 	bounds = area
 	radius = 78.0 if portrait else 92.0
 	target = origin+Vector2.ONE*width/2
-	position = origin+Vector2(width*0.76,width*0.24)
+	home = origin+Vector2(width*0.76,width*0.24)
+	position = home
 	start = position
 	finish = position
 	bend = position
@@ -92,16 +91,10 @@ func choose_flight(avoid: bool):
 	if avoid: mode = 4
 	if mood.danger and not avoid: mode = 0
 	last_stop = mode
-	behind = mode==5 and not blocked.is_empty()
 	peek = 0
 	var margin := Vector2.ONE*radius*0.71
 	for attempt in 14:
 		finish = Vector2(rng.randf(),rng.randf())*(bounds-2*margin)+margin
-		if behind:
-			var panel := blocked[0]
-			finish = panel.position+Vector2(panel.size.x*rng.randf_range(0.18,0.82),-radius*0.29)
-			peek = -0.65
-			break
 		if mode==0:
 			# Lean into view from either side of the screen.
 			peek = 1.0 if rng.randf()<0.5 else -1.0
@@ -109,6 +102,12 @@ func choose_flight(avoid: bool):
 		elif mode<=2:
 			finish = (target+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(122,215)).clamp(margin,bounds-margin)
 		if not obstructs(finish) and finish.distance_to(start)>145 and finish.distance_to(target)>105: break
+	if mode==5 and not blocked.is_empty():
+		var scores := blocked[0]
+		var side := -1 if scores.position.x>100 or rng.randf()<0.5 else 1
+		finish = Vector2(scores.get_center().x+side*(scores.size.x/2+radius*0.14),scores.position.y+50)
+		peek = -side*0.8
+	elif obstructs(finish): finish = home
 	var delta := finish-start
 	bend = ((start+finish)*0.5+delta.orthogonal().normalized()*rng.randf_range(-220,220)).clamp(margin,bounds-margin)
 	elapsed = 0.0
@@ -124,7 +123,6 @@ func advance(dt: float, dragging: bool, level := 0, invalid := false):
 		modulate.a = 1
 		gaze = Vector2(0,0.55)
 		turn = -0.16
-		face.set_shader_parameter("mask_rect",Vector4.ZERO)
 		expression(dt,0,false,false)
 		return
 	clock += dt
@@ -161,15 +159,11 @@ func advance(dt: float, dragging: bool, level := 0, invalid := false):
 	if asleep or mood.sad>0: aim = Vector2.DOWN*0.5
 	gaze = gaze.lerp(aim,1-exp(-11*dt))
 	var distance := position.distance_to(target)
-	var opacity := 0.22 if obstructs(position) else 1.0
-	var mask := Vector4.ZERO
-	if behind and not blocked.is_empty():
-		var panel := blocked[0]
-		mask = Vector4(panel.position.x/bounds.x,panel.position.y/bounds.y,panel.end.x/bounds.x,panel.end.y/bounds.y)
-		if t>0.85: opacity = 1
-	face.set_shader_parameter("mask_rect",mask)
-	if dragging: opacity = minf(opacity,smoothstep(165,310,distance))
-	elif distance<95 and mood.joy<=0 and mood.sad<=0: opacity = minf(opacity,0.54)
+	var opacity := 1.0
+	if not blocked.is_empty() and blocked[0].grow(radius+55).has_point(position):
+		modulate.a = 1.0
+	elif dragging: opacity = minf(opacity,smoothstep(165,310,distance))
+	elif not obstructs(position) and distance<95 and mood.joy<=0 and mood.sad<=0: opacity = minf(opacity,0.54)
 	modulate.a = lerpf(modulate.a,opacity,1-exp(-20*dt))
 	var stretch := 0.085*hop-0.05*groove*cos(beat*4.0)
 	scale = Vector2(1.0-stretch,1.0+stretch)*(1.0+sin(t*PI)*0.17+cheer*0.18)
