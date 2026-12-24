@@ -65,11 +65,30 @@ func run():
 		var peek := false
 		var inside := false
 		var outside := false
-		for i in 3000:
-			watcher.advance(0.02,false)
+		var ticks := 0
+		var flights := 0
+		for i in 6000:
+			ticks += 1
+			var dragging := i >= 4500
+			if dragging: watcher.target = watcher.finish
+			watcher.advance(0.02,dragging,5 if dragging else 4)
+			if watcher.elapsed == 0:
+				check(ticks>=250 and ticks<=400,"5-8 seconds between departures")
+				flights += 1
+				ticks = 0
 			if watcher.peek!=0 and watcher.elapsed>watcher.travel: peek=true
 			if Rect2(120,130,400,400).has_point(watcher.position): inside=true
 			if not Rect2(40,50,560,560).has_point(watcher.position): outside=true
+		check(flights>=15 and flights<=24,"flight frequency")
 		check(peek and inside and outside,"free flight and peeking")
+		watcher.arrange(Vector2(40,50),560,mobile,area)
+		for i in 30: watcher.advance(0.02,false,3)
+		check(watcher.dance==0,"no dance at smash")
+		for i in 30: watcher.advance(0.02,false,4)
+		check(is_equal_approx(watcher.dance,0.63),"brutal dance")
+		for i in 30: watcher.advance(0.02,false,5)
+		check(watcher.dance==1 and watcher.scale.x!=watcher.scale.y,"bruiser bounce")
+		for i in 30: watcher.advance(0.02,false,0)
+		check(watcher.dance==0 and watcher.scale.x==watcher.scale.y,"dance settles")
 	print(checks," opening, revive and watcher checks, ",failures," failures")
 	quit(int(failures>0))

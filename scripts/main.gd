@@ -288,7 +288,7 @@ func _process(dt):
 	if game.paused: return
 	if not game.over:
 		if drag.owner == P.KEYBOARD: watcher.target = drag.grid_center(origin,unit)
-		watcher.advance(dt,drag.slot>=0)
+		watcher.advance(dt,drag.slot>=0,game.combo.level)
 		var previous := aura.power
 		aura.advance(dt,game.combo.level)
 		if previous != aura.power: queue_redraw()
