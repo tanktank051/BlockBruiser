@@ -18,24 +18,25 @@ func run():
 	await process_frame
 	tap(bar.edit_pos(ui.game.hand[0],Vector2i(0,1)))
 	tap(bar.ok.get_center())
-	assert(ui.game.energy.value==85)
+	assert(ui.game.energy.value==80)
 	tap(bar.back.get_center())
 	assert(bar.mode==-1)
 	bar.key(ui,KEY_W,false)
 	bar.key(ui,KEY_1,false)
 	bar.key(ui,KEY_SPACE,false)
 	bar.key(ui,KEY_ENTER,false)
-	assert(ui.game.energy.value==55 and ui.game.hand[0].count==2)
+	assert(ui.game.energy.value==35 and ui.game.hand[0].count==2)
 	ui.game.board.occupied[Vector2i.ZERO]=Color.RED
+	ui.game.energy.value=80
 	ui.pointer(bar.buttons[2].get_center(),-1,true,false)
 	ui.pointer(ui.cell(Vector2i.ZERO),-1,true,false)
 	ui.pointer(ui.cell(Vector2i.ZERO),-1,false,true)
 	tap(bar.flip.get_center())
-	assert(bar.vertical and ui.game.energy.value==55)
+	assert(bar.vertical and ui.game.energy.value==80)
 	tap(bar.ok.get_center())
 	assert(ui.game.energy.value==5 and ui.game.board.occupied.is_empty())
 	ui.game.board.occupied[Vector2i.ZERO]=Color.RED
-	ui.game.energy.value=75
+	ui.game.energy.value=100
 	bar.key(ui,KEY_R,false)
 	tap(ui.cell(Vector2i.ZERO))
 	tap(bar.ok.get_center())
@@ -46,7 +47,7 @@ func run():
 			if x!=y and x!=0: ui.game.board.occupied[Vector2i(x,y)]=Color.RED
 	ui.game.hand[1]=null
 	ui.game.hand[2]=null
-	ui.game.energy.value=15
+	ui.game.energy.value=20
 	ui.game.evaluate()
 	ui.update_actions()
 	assert(ui.game.rescues==[0])

@@ -33,12 +33,9 @@ func search(board: BoardModel, hand: Array, energy: int, first := -1) -> bool:
 			var turned := M.Rotate.apply(piece)
 			if turned and search(board,[turned],energy-A.COST[A.ROTATE]): return true
 		if first in [-1,A.CUT] and energy>=A.COST[A.CUT]:
-			for i in piece.count:
-				for j in range(i,piece.count):
-					var cut := [piece.cells[i]]
-					if i!=j: cut.append(piece.cells[j])
-					var edited := M.Cut.apply(piece,cut)
-					if edited and search(board,[edited],energy-A.COST[A.CUT]): return true
+			for cell in piece.cells:
+				var edited := M.Cut.apply(piece,[cell])
+				if edited and search(board,[edited],energy-A.COST[A.CUT]): return true
 	return false
 
 func strike_path(board: BoardModel,hand: Array,energy: int,id: int) -> bool:

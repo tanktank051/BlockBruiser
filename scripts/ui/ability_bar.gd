@@ -92,7 +92,7 @@ func confirm(ui):
 func toggle(ui,p: Vector2i):
 	if not p in ui.game.hand[slot].cells: return
 	if p in removed: removed.erase(p)
-	elif removed.size()<A.MAX_CUT: removed.append(p)
+	else: removed.assign([p])
 	cursor = p
 	ui.queue_redraw()
 
@@ -238,7 +238,7 @@ func draw(ui):
 	var valid := Manager.Cut.apply(piece,removed)!=null
 	ui.box(Rect2(center-Vector2.ONE*267,Vector2.ONE*534),Color("0c1229"),A.TINT[1],3,22)
 	ui.label_at("CUT",center-Vector2(0,226),32,A.TINT[1],ui.title)
-	ui.label_at("Remove 1 or 2 blocks" if valid or removed.is_empty() else "Keep the piece connected",center-Vector2(0,194),24)
+	ui.label_at("Remove one block" if valid or removed.is_empty() else "Keep the piece connected",center-Vector2(0,194),24)
 	for p in piece.cells:
 		var pos := edit_pos(piece,p)
 		ui.block(pos,64,piece.color,0.3 if p in removed else 1.0)
