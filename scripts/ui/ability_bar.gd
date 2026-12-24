@@ -3,6 +3,7 @@ extends RefCounted
 const Manager = preload("res://scripts/abilities/ability_manager.gd")
 const A = Manager.A
 const COUNT := 4
+var fx := preload("res://scripts/ui/ability_fx.gd").new()
 var vertical := false
 var aiming := false
 var flip: Rect2
@@ -19,6 +20,7 @@ var ok: Rect2
 var back: Rect2
 
 func layout(ui):
+	fx.stop()
 	buttons.clear()
 	var w := 560.0 if ui.mobile else 486.0
 	for i in COUNT:
@@ -63,6 +65,7 @@ func select(ui,id: int):
 	else:
 		ok = Rect2(center+Vector2(12,173),Vector2(212,66))
 		back = Rect2(center+Vector2(-224,173),Vector2(212,66))
+	fx.stop()
 	ui.watcher.visible = false
 	ui.sound(0)
 
@@ -80,9 +83,9 @@ func confirm(ui):
 	if result.is_empty():
 		ui.sound(2)
 		return
+	fx.begin(ui,result,removed)
 	cancel(ui)
-	ui.sound(3)
-	ui.watcher.cheer = 0.6
+	ui.update_danger()
 	ui.update_actions()
 	if ui.game.over: ui.end_run()
 
@@ -158,8 +161,9 @@ func key(ui,k: int,echo: bool) -> bool:
 		if k==KEY_SPACE and not echo: toggle(ui,cursor)
 		elif k==KEY_ENTER and not echo: confirm(ui)
 		elif k in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN]:
-			var step := -1 if k in [KEY_LEFT,KEY_UP] else 1
-			cursor = piece.cells[posmod(piece.cells.find(cursor)+step,piece.count)]
+			var dirs := {KEY_LEFT:Vector2i.LEFT,KEY_RIGHT:Vector2i.RIGHT,KEY_UP:Vector2i.UP,KEY_DOWN:Vector2i.DOWN}
+			var next: Vector2i = cursor+dirs[k]
+			if next in piece.cells: cursor = next
 			ui.queue_redraw()
 		return true
 	if k==KEY_X and not ui.game.rescues.is_empty() and mode<0:
@@ -196,7 +200,7 @@ func draw_target(ui):
 	var count := Manager.victims(ui.game.board,region).size()
 	var rect := Rect2(ui.origin+Vector2(region.position)*ui.unit,Vector2(region.size)*ui.unit)
 	ui.draw_rect(rect,Color(tint,0.28))
-	ui.draw_rect(rect,tint,4)
+	ui.draw_rect(rect,tint,false,4)
 	ui.box(Rect2(ui.tray,Vector2(560 if ui.mobile else 486,156)),Color("101831"),tint,2,14)
 	ui.label_at("%d BLOCKS" % count,ui.tray+Vector2(123,36),30,tint)
 	if mode==A.LIGHTNING:
@@ -218,6 +222,7 @@ func draw(ui):
 		ui.label_at(str(A.COST[i]),c+Vector2(0,31),23,ui.WHITE)
 		if not ui.mobile: ui.label_at("QWER"[i],rect.position+Vector2(14,15),17,ui.MUTED)
 	if mode<0:
+		fx.draw(ui)
 		if not ui.game.rescues.is_empty(): stand(ui)
 		return
 	if mode>=A.LIGHTNING:

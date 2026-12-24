@@ -6,6 +6,7 @@ uniform float bank;
 uniform float flip;
 uniform vec3 tint;
 uniform float worried;
+uniform float angry;
 uniform float sleepy;
 uniform float stars;
 uniform float tears;
@@ -67,6 +68,8 @@ void fragment(){
 		float smile=length(lip-vec2(clamp(lip.x,-.064,.064),sqrt(max(0.,.004096-lip.x*lip.x))))-.024;
 		smile=mix(smile,length(lip)-.038,sleepy);
 		rgb=mix(rgb,vec3(.055,.042,.105),front*(1.-smoothstep(-.009,.009,min(eyes,smile))));
+		float brow=abs(eye.y+.16+eye.x*.6);
+		if(angry>.5 && abs(eye.x)<.13 && brow<.028 && front>.8){rgb=vec3(.06,.03,.1);}
 		vec2 spark=normal_eye+vec2(.031*sign(face.x),.036);
 		rgb+=vec3(.8,.96,1.)*(1.-smoothstep(.012,.026,length(spark)))*front*(1.-happy)*(1.-blink)*(1.-stars)*(1.-sleepy);
 		rgb=mix(rgb,vec3(1.,.42,.71),.58*front*exp(-length((eye-vec2(.042,.195))*vec2(11.,24.))));

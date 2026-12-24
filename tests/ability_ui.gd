@@ -40,5 +40,21 @@ func run():
 	tap(ui.cell(Vector2i.ZERO))
 	tap(bar.ok.get_center())
 	assert(ui.game.energy.value==0 and ui.game.board.occupied.is_empty())
+	ui.restart()
+	for x in 8:
+		for y in 8:
+			if x!=y and x!=0: ui.game.board.occupied[Vector2i(x,y)]=Color.RED
+	ui.game.hand[1]=null
+	ui.game.hand[2]=null
+	ui.game.energy.value=15
+	ui.game.evaluate()
+	ui.update_actions()
+	assert(ui.game.rescues==[0])
+	await process_frame
+	tap(bar.buttons[0].get_center())
+	tap(ui.slots[0].get_center())
+	assert(ui.game.can_continue() and ui.game.rescues.is_empty())
+	ui.restart()
+	assert(ui.game.energy.value==0 and not bar.fx.active())
 	print("Ability UI OK")
 	quit()

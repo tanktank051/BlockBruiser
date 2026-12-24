@@ -19,6 +19,7 @@ var stroke := 0.0
 var last_point := Vector2.INF
 var age := 0.0
 var defeated := false
+var charged := false
 
 func wake():
 	idle = 0.0
@@ -100,6 +101,12 @@ func _draw():
 			var u := fposmod(age*0.52+i/3.0,1.0)
 			draw_string(ThemeDB.fallback_font,Vector2(32+18*sin(u*3),-46-u*56),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,int(15+u*16),Color(0.7,1,1,sin(u*PI)))
 		return
+	if charged:
+		for i in 3:
+			var arc := PackedVector2Array()
+			for j in 10:
+				arc.append(Vector2.from_angle(age*2.7+i*TAU/3+j*0.13)*(76+sin(j*3.4+age*55)*6))
+			draw_polyline(arc,Color("65ffbd"),2,true)
 	if love>0:
 		var mid := Vector2(0,-62-(1-love)*40)
 		var pink := Color(1,0.2,0.55,minf(1,love*3))

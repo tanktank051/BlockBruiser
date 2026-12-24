@@ -142,6 +142,7 @@ func restart():
 	queue_redraw()
 
 func clear_feedback():
+	powers.fx.stop()
 	powers.cancel(self)
 	rescue_time = 0.0
 	rescue_cells.clear()
@@ -200,9 +201,7 @@ func drop():
 	hint = false
 	meter.add(result.cells,result.energy)
 	watcher.mood.react(result.count,result.combo.lost,not record and game.score.value>save.best)
-	var free := Balance.SIZE*Balance.SIZE-game.board.occupied.size()
-	watcher.mood.danger = free<=16
-	watcher.mood.critical = free<=9
+	update_danger()
 	if drag.owner != P.MOUSE: watcher.target = drag.grid_center(origin,unit)
 	if result.count: watcher.cheer = 0.52
 	update_actions()
@@ -233,6 +232,11 @@ func drop():
 		sound(4 if result.refill else 1)
 	queue_redraw()
 
+func update_danger():
+	var free := Balance.SIZE*Balance.SIZE-game.board.occupied.size()
+	watcher.mood.danger = free<=16
+	watcher.mood.critical = free<=9
+
 func end_run():
 	game.surrender()
 	if game.over:
@@ -244,6 +248,7 @@ func end_run():
 func pick(index: int, source: int):
 	if not game.rescues.is_empty(): return
 	if drag.begin(index,source,game):
+		powers.fx.stop()
 		grab = 0.14
 		if index == back_slot: returning = 0
 		sound(0)
@@ -318,6 +323,7 @@ func _input(event: InputEvent):
 		pointer(event.position/scale,P.MOUSE,false,false)
 	elif event is InputEventScreenTouch:
 		if event.canceled:
+			if powers.mode>=0: powers.cancel(self)
 			if drag.owner == event.index: cancel()
 		else: pointer(event.position/scale,event.index,event.pressed,not event.pressed)
 	elif event is InputEventScreenDrag:
@@ -325,6 +331,7 @@ func _input(event: InputEvent):
 
 func _process(dt):
 	if game.paused: return
+	watcher.mood.charged = game.energy.value==meter.Rules.CAP
 	powers.advance(self,dt)
 	if meter.shown!=game.energy.value or not meter.sparks.is_empty() or game.energy.value==meter.Rules.CAP:
 		meter.update(dt,game.energy.value)
@@ -334,6 +341,7 @@ func _process(dt):
 		if drag.owner == P.KEYBOARD: watcher.target = drag.grid_center(origin,unit)
 		var invalid := drag.slot>=0 and not drag.valid and Rect2(origin,Vector2.ONE*unit*Balance.SIZE).has_point(drag.center)
 		watcher.advance(dt,drag.slot>=0,game.combo.level,invalid)
+		powers.fx.update(self,dt)
 		var previous := aura.power
 		aura.advance(dt,game.combo.level)
 		if previous != aura.power: queue_redraw()
@@ -342,7 +350,7 @@ func _process(dt):
 		rescue_time = maxf(0,rescue_time-dt)
 		if rescue_time==0: rescue_cells.clear()
 		queue_redraw()
-	if combo_view.warning<=0 and combo_view.pop<=0 and drag.slot < 0 and maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
+	if not powers.fx.active() and combo_view.warning<=0 and combo_view.pop<=0 and drag.slot < 0 and maxf(maxf(grab,deal),maxf(bounce,returning)) <= 0 and effects.is_empty(): return
 	if drag.slot >= 0:
 		drag.animate(drag.target(origin,unit),unit,dt)
 	combo_view.pop = maxf(0,combo_view.pop-dt*3.8)
@@ -359,7 +367,11 @@ func _process(dt):
 		if lines>0 and (lines>=2 or effects[i].combo.level>=2) and age<0.22:
 			shake += Vector2(sin(age*128),sin(age*97))*minf(6,lines*2.0+(effects[i].combo.level-1)*0.55)*pow(1-age/0.22,2)
 		if age >= (0.77 if lines else 0.16): effects.remove_at(i)
-	shake = shake.limit_length(6)
+	if powers.fx.active() and powers.fx.cast.id==3:
+		var dt_hit: float = powers.fx.age-powers.fx.impact
+		if dt_hit>=0 and dt_hit<0.24:
+			shake += Vector2(cos(dt_hit*131),sin(dt_hit*95))*9*(1-dt_hit/0.24)
+	shake = shake.limit_length(8)
 	field.position = origin+shake
 	aura.position = field.position
 	queue_redraw()
@@ -419,6 +431,8 @@ func hud():
 		var piece := game.hand[i]
 		box(rect,Color("0e162e"),Color("30416a"),2,16)
 		if not mobile: label_at(str(i+1),rect.position+Vector2(17,17),18,MUTED)
+		var casting: bool = powers.fx.active() and powers.fx.cast.get("slot",-1)==i
+		if casting and (powers.fx.cast.id==0 or powers.fx.age<powers.fx.impact): continue
 		if piece and i != drag.slot:
 			var pos := rect.get_center()
 			var size := minf(39,125.0/maxi(piece.bounds.x,piece.bounds.y))*(1-pow(deal/0.18,3))
@@ -427,7 +441,7 @@ func hud():
 				pos = pos.lerp(back_pos,t)
 				size = lerpf(size,unit,t)
 			shape(piece,pos,size,piece.color)
-	if powers.mode<0 and hint and drag.slot < 0:
+	if not game.over and powers.mode<0 and hint and drag.slot < 0:
 		label_at("Drag both bars into the same row.",tray+Vector2(width/2,340),23,MUTED)
 
 func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0, angle := 0.0):

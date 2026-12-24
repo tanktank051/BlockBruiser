@@ -22,7 +22,7 @@ console.log(await page.evaluate(()=>{let gl=document.querySelector('canvas').get
 for (let [width,height] of [[1280,720],[390,844]]){
 await page.setViewportSize({width,height});await wait(600)
 let m=page.mouse
-await m.move(...(width===1280?[813,500]:[78,678]));await m.down()
+await m.move(...(width===1280?[813,388]:[78,631]));await m.down()
 await page.evaluate(()=>framesLog.length=0)
 let start=Date.now(),i=0
 while(Date.now()-start<5500){

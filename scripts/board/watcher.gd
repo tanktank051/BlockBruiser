@@ -186,6 +186,7 @@ func expression(dt: float, level: int, dragging: bool, invalid: bool):
 	face.set_shader_parameter("gaze",gaze)
 	face.set_shader_parameter("age",mood.age)
 	face.set_shader_parameter("happy",float(happy))
+	face.set_shader_parameter("angry",0.0)
 	face.set_shader_parameter("worried",float(sad))
 	face.set_shader_parameter("sleepy",float(mood.asleep))
 	face.set_shader_parameter("stars",float(shining))
