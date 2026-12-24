@@ -68,6 +68,7 @@ func run():
 		var ticks := 0
 		var flights := 0
 		for i in 6000:
+			watcher.mood.wake()
 			ticks += 1
 			var dragging := i >= 4500
 			if dragging: watcher.target = watcher.finish

@@ -100,7 +100,9 @@ func can_revive() -> bool:
 func update_actions():
 	action = Rect2(area/2+Vector2(-166,132 if can_revive() else 176),Vector2(332,76))
 	revive_button = Rect2(area/2+Vector2(-166,222),Vector2(332,74))
-	watcher.visible = not game.paused and not game.over
+	watcher.visible = not game.paused
+	watcher.mood.defeated = game.over
+	watcher.loss_offset = -272 if can_revive() else -228
 
 func revive():
 	var cells := game.revive()
@@ -108,7 +110,9 @@ func revive():
 	clear_feedback()
 	rescue_cells = cells
 	rescue_time = 0.38
-	watcher.cheer = 0.7
+	var center := Vector2.ZERO
+	for p in cells: center += cell(p)
+	watcher.revive_at(center/cells.size())
 	update_actions()
 	platform.gameplay_start()
 	sound(6)
@@ -122,6 +126,8 @@ func restart():
 	game.restart()
 	platform.gameplay_start()
 	record = false
+	watcher.reset()
+	watcher.arrange(origin,unit*Balance.SIZE,mobile,area)
 	clear_feedback()
 	update_actions()
 	deal = 0.18
@@ -178,10 +184,15 @@ func cancel(animate := true):
 func drop():
 	var result := game.play(drag.slot,drag.at)
 	if result.is_empty():
+		watcher.mood.sad = 0.65
 		sound(2)
 		cancel()
 		return
 	hint = false
+	watcher.mood.react(result.count,result.combo.lost,not record and game.score.value>save.best)
+	var free := Balance.SIZE*Balance.SIZE-game.board.occupied.size()
+	watcher.mood.danger = free<=16
+	watcher.mood.critical = free<=9
 	if drag.owner != P.MOUSE: watcher.target = drag.grid_center(origin,unit)
 	if result.count: watcher.cheer = 0.52
 	update_actions()
@@ -221,6 +232,10 @@ func pick(index: int, source: int):
 
 func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
 	if source == P.MOUSE and drag.owner < 0: watcher.target = pos
+	if not game.paused and not game.over:
+		watcher.mood.wake()
+		if drag.owner==P.NONE and not released:
+			watcher.touch(pos,pressed)
 	if pressed and drag.owner == P.NONE:
 		if game.over or game.paused:
 			if can_revive() and revive_button.has_point(pos):
@@ -253,6 +268,7 @@ func _input(event: InputEvent):
 	if event is InputEventMouseButton or event is InputEventKey or event is InputEventScreenTouch:
 		unlocked = true
 	if event is InputEventKey and event.pressed:
+		watcher.mood.wake()
 		var key: int = event.keycode
 		if key == KEY_ESCAPE:
 			if drag.slot >= 0: cancel()
@@ -286,9 +302,11 @@ func _input(event: InputEvent):
 
 func _process(dt):
 	if game.paused: return
+	if game.over: watcher.advance(dt,false)
 	if not game.over:
 		if drag.owner == P.KEYBOARD: watcher.target = drag.grid_center(origin,unit)
-		watcher.advance(dt,drag.slot>=0,game.combo.level)
+		var invalid := drag.slot>=0 and not drag.valid and Rect2(origin,Vector2.ONE*unit*Balance.SIZE).has_point(drag.center)
+		watcher.advance(dt,drag.slot>=0,game.combo.level,invalid)
 		var previous := aura.power
 		aura.advance(dt,game.combo.level)
 		if previous != aura.power: queue_redraw()
@@ -516,7 +534,7 @@ func _draw():
 		var half := 326 if can_revive() else 282
 		var m := area/2-Vector2(0,half-282)
 		box(Rect2(area/2-Vector2(270,half),Vector2(540,half*2)),Color("11182d"),Color("6856ce"),3,24)
-		label_at("GAME OVER" if game.over else "PAUSED",m-Vector2(0,228),48,WHITE,title,460)
+		label_at("GAME OVER" if game.over else "PAUSED",m+Vector2(40 if game.over else 0,-228),44,WHITE,title,384)
 		label_at(str(game.score.value),m-Vector2(0,146),60,C,title,460)
 		label_at("NEW RECORD" if game.over and record else "SCORE",m-Vector2(0,87),26,GOLD if game.over and record else MUTED,title)
 		var labels := ["BEST","LINES CLEARED","BEST COMBO","LONGEST STREAK"]
