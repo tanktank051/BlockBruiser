@@ -32,7 +32,7 @@ var slots: Array[Rect2]
 var action: Rect2
 var revive_button: Rect2
 var record := false
-var hint := true
+var guide := preload("res://scripts/ui/first_meeting.gd").new()
 var focused := true
 var grab := 0.0
 var deal := 0.0
@@ -127,6 +127,7 @@ func sound(id: int):
 
 func restart():
 	game.restart()
+	guide.begin(self)
 	powers.prior = 0
 	powers.flash.fill(0.0)
 	meter.shown = 0
@@ -136,6 +137,7 @@ func restart():
 	watcher.reset()
 	watcher.arrange(origin,unit*Balance.SIZE,mobile,area)
 	clear_feedback()
+	if guide.active: watcher.mood.joy = 1.15
 	update_actions()
 	deal = 0.18
 	sound(4)
@@ -198,7 +200,7 @@ func drop():
 		sound(2)
 		cancel()
 		return
-	hint = false
+	guide.placed(self,result)
 	meter.add(result.cells,result.energy)
 	watcher.mood.react(result.count,result.combo.lost,not record and game.score.value>save.best)
 	update_danger()
@@ -333,6 +335,7 @@ func _process(dt):
 	if game.paused: return
 	watcher.mood.charged = game.energy.value==meter.Rules.CAP
 	powers.advance(self,dt)
+	guide.advance(self,dt)
 	if meter.shown!=game.energy.value or not meter.sparks.is_empty() or game.energy.value==meter.Rules.CAP:
 		meter.update(dt,game.energy.value)
 		queue_redraw()
@@ -441,8 +444,6 @@ func hud():
 				pos = pos.lerp(back_pos,t)
 				size = lerpf(size,unit,t)
 			shape(piece,pos,size,piece.color)
-	if not game.over and powers.mode<0 and hint and drag.slot < 0:
-		label_at("Drag both bars into the same row.",tray+Vector2(width/2,340),23,MUTED)
 
 func shape(piece: Piece, mid: Vector2, size: float, color: Color, alpha := 1.0, angle := 0.0):
 	for p in piece.cells:
@@ -573,6 +574,7 @@ func _draw():
 			draw_arc(cell(p),unit*(0.66-0.42*t),0,TAU,22,Color("00ffa3",t),3,true)
 	meter.draw(self,tray+Vector2(0,184),560 if mobile else 486)
 	powers.draw(self)
+	guide.draw(self)
 	if drag.slot >= 0: draw_drag()
 	if game.paused or game.over:
 		draw_rect(Rect2(Vector2.ZERO,area),Color(0.01,0.02,0.07,0.82))

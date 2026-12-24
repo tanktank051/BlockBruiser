@@ -4,6 +4,7 @@ extends RefCounted
 const PATH := "user://bruiser.json"
 var best := 0
 var sound := true
+var introduced := false
 
 func _init():
 	if FileAccess.file_exists(PATH):
@@ -13,8 +14,9 @@ func _init():
 				best = maxi(0,int(data.best))
 			if data.get("sound") is bool:
 				sound = data.sound
+			introduced = data.get("introduced",false)==true
 
 func persist():
 	var file := FileAccess.open(PATH,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"version":1,"best":best,"sound":sound}))
+		file.store_string(JSON.stringify({"version":1,"best":best,"sound":sound,"introduced":introduced}))
