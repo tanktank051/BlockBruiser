@@ -244,7 +244,7 @@ func pointer(pos: Vector2, source: int, pressed: bool, released: bool):
 	if source == P.MOUSE and drag.owner < 0: watcher.target = pos
 	if not game.paused and not game.over:
 		watcher.mood.wake()
-		if drag.owner==P.NONE and powers.pointer(self,pos,pressed): return
+		if drag.owner==P.NONE and powers.pointer(self,pos,pressed,released): return
 		if drag.owner==P.NONE and not released:
 			watcher.touch(pos,pressed)
 	if pressed and drag.owner == P.NONE:

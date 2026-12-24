@@ -26,5 +26,19 @@ func run():
 	bar.key(ui,KEY_SPACE,false)
 	bar.key(ui,KEY_ENTER,false)
 	assert(ui.game.energy.value==55 and ui.game.hand[0].count==2)
+	ui.game.board.occupied[Vector2i.ZERO]=Color.RED
+	ui.pointer(bar.buttons[2].get_center(),-1,true,false)
+	ui.pointer(ui.cell(Vector2i.ZERO),-1,true,false)
+	ui.pointer(ui.cell(Vector2i.ZERO),-1,false,true)
+	tap(bar.flip.get_center())
+	assert(bar.vertical and ui.game.energy.value==55)
+	tap(bar.ok.get_center())
+	assert(ui.game.energy.value==5 and ui.game.board.occupied.is_empty())
+	ui.game.board.occupied[Vector2i.ZERO]=Color.RED
+	ui.game.energy.value=75
+	bar.key(ui,KEY_R,false)
+	tap(ui.cell(Vector2i.ZERO))
+	tap(bar.ok.get_center())
+	assert(ui.game.energy.value==0 and ui.game.board.occupied.is_empty())
 	print("Ability UI OK")
 	quit()

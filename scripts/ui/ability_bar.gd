@@ -2,7 +2,10 @@ extends RefCounted
 
 const Manager = preload("res://scripts/abilities/ability_manager.gd")
 const A = Manager.A
-const COUNT := 2
+const COUNT := 4
+var vertical := false
+var aiming := false
+var flip: Rect2
 var mode := -1
 var slot := -1
 var removed := []
@@ -27,6 +30,8 @@ func layout(ui):
 func cancel(ui):
 	mode = -1
 	slot = -1
+	vertical = false
+	aiming = false
 	removed.clear()
 	ui.watcher.visible = not ui.game.paused
 	ui.queue_redraw()
@@ -48,6 +53,14 @@ func select(ui,id: int):
 		return
 	cancel(ui)
 	mode = id
+	cursor = Vector2i.ONE*(Balance.SIZE/2)
+	if mode>=A.LIGHTNING:
+		ok = Rect2(ui.tray+Vector2(252,76),Vector2(224,70))
+		back = Rect2(ui.tray+Vector2(10,76),Vector2(224,70))
+		flip = Rect2(ui.tray+Vector2(252,6),Vector2(224,60))
+	else:
+		ok = Rect2(center+Vector2(12,173),Vector2(212,66))
+		back = Rect2(center+Vector2(-224,173),Vector2(212,66))
 	ui.watcher.visible = false
 	ui.sound(0)
 
@@ -61,7 +74,7 @@ func choose(ui,i: int):
 	ui.queue_redraw()
 
 func confirm(ui):
-	var result := Manager.use(ui.game,mode,slot,removed)
+	var result := Manager.strike(ui.game,mode,cursor,vertical) if mode>=A.LIGHTNING else Manager.use(ui.game,mode,slot,removed)
 	if result.is_empty():
 		ui.sound(2)
 		return
@@ -80,7 +93,25 @@ func toggle(ui,p: Vector2i):
 func edit_pos(piece: Piece,p: Vector2i) -> Vector2:
 	return center+Vector2(0,-17)+(Vector2(p)-Vector2(piece.bounds-Vector2i.ONE)*0.5)*64
 
-func pointer(ui,pos: Vector2,pressed: bool) -> bool:
+func pointer(ui,pos: Vector2,pressed: bool,released := false) -> bool:
+	if mode>=A.LIGHTNING:
+		if released: aiming = false
+		if pressed and ok.has_point(pos):
+			confirm(ui)
+			return true
+		if pressed and back.has_point(pos):
+			cancel(ui)
+			return true
+		if pressed and mode==A.LIGHTNING and flip.has_point(pos):
+			vertical = not vertical
+			ui.queue_redraw()
+			return true
+		var cell := Vector2i(((pos-ui.origin)/ui.unit).floor())
+		if (pressed or aiming) and Rect2i(0,0,Balance.SIZE,Balance.SIZE).has_point(cell):
+			aiming = true
+			cursor = cell
+			ui.queue_redraw()
+			return true
 	if not pressed: return mode>=0
 	if slot>=0:
 		if ok.has_point(pos): confirm(ui)
@@ -105,6 +136,15 @@ func pointer(ui,pos: Vector2,pressed: bool) -> bool:
 func key(ui,k: int,echo: bool) -> bool:
 	if k==KEY_ESCAPE and mode>=0:
 		cancel(ui)
+		return true
+	if mode>=A.LIGHTNING:
+		var dirs := {KEY_LEFT:Vector2i.LEFT,KEY_RIGHT:Vector2i.RIGHT,KEY_UP:Vector2i.UP,KEY_DOWN:Vector2i.DOWN}
+		if k in dirs:
+			var margin := A.HAMMER_SIZE/2 if mode==A.HAMMER else 0
+			cursor = (cursor+Vector2i(dirs[k])).clamp(Vector2i.ONE*margin,Vector2i.ONE*(Balance.SIZE-1-margin))
+		elif k==KEY_TAB and not echo: vertical = not vertical
+		elif k==KEY_ENTER and not echo: confirm(ui)
+		ui.queue_redraw()
 		return true
 	if slot>=0:
 		var piece: Piece = ui.game.hand[slot]
@@ -132,6 +172,29 @@ func icon(ui,i: int,c: Vector2,tint: Color):
 			ui.draw_arc(c+Vector2(s*10,10),5,0,TAU,18,tint,3,true)
 			ui.draw_line(c+Vector2(s*7,6),c+Vector2(-s*15,-14),tint,3,true)
 
+	elif i==A.LIGHTNING:
+		var points := PackedVector2Array()
+		for p in [Vector2(2,-17),Vector2(-13,3),Vector2(-2,3),Vector2(-6,18),Vector2(14,-4),Vector2(3,-4),Vector2(10,-17)]: points.append(c+p)
+		ui.draw_colored_polygon(points,tint)
+	else:
+		ui.draw_line(c+Vector2(-12,15),c+Vector2(5,-6),tint,6,true)
+		ui.draw_line(c+Vector2(-7,-15),c+Vector2(16,3),tint,14,true)
+
+func draw_target(ui):
+	var region := Manager.area(mode,cursor,vertical)
+	var tint: Color = A.TINT[mode]
+	var count := Manager.victims(ui.game.board,region).size()
+	var rect := Rect2(ui.origin+Vector2(region.position)*ui.unit,Vector2(region.size)*ui.unit)
+	ui.draw_rect(rect,Color(tint,0.28))
+	ui.draw_rect(rect,tint,4)
+	ui.box(Rect2(ui.tray,Vector2(560 if ui.mobile else 486,156)),Color("101831"),tint,2,14)
+	ui.label_at("%d BLOCKS" % count,ui.tray+Vector2(123,36),30,tint)
+	if mode==A.LIGHTNING:
+		ui.box(flip,Color("30395c"))
+		ui.label_at("↔  ROW" if not vertical else "↕  COLUMN",flip.get_center(),26,tint)
+	else: ui.label_at("HAMMER",flip.get_center(),24,tint)
+	actions(ui,count>0)
+
 func draw(ui):
 	for i in COUNT:
 		var rect := buttons[i]
@@ -145,6 +208,9 @@ func draw(ui):
 		ui.label_at(str(A.COST[i]),c+Vector2(0,31),23,ui.WHITE)
 		if not ui.mobile: ui.label_at("QWER"[i],rect.position+Vector2(14,15),17,ui.MUTED)
 	if mode<0: return
+	if mode>=A.LIGHTNING:
+		draw_target(ui)
+		return
 	if slot<0:
 		for i in 3:
 			if Manager.selectable(ui.game.hand[i],mode):
