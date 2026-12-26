@@ -2,3 +2,6 @@
 build/
 *.tmp
 docs/screenshots/*.png.import
+
+node_modules/
+dist/

@@ -8,17 +8,15 @@ page.on('pageerror',console.log)
 let wait=ms=>page.waitForTimeout(ms)
 await page.addInitScript(()=>{
 let drawn=false
-for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){
-let proto=WebGL2RenderingContext.prototype,orig=proto[name]
-proto[name]=function(...args){drawn=true;return orig.apply(this,args)}
-}
+const proto=CanvasRenderingContext2D.prototype,orig=proto.drawImage
+proto.drawImage=function(...args){if(this.canvas.isConnected)drawn=true;return orig.apply(this,args)}
 window.framesLog=[]
 function tick(t){if(drawn)framesLog.push(t);drawn=false;requestAnimationFrame(tick)}
 requestAnimationFrame(tick)
 })
 await page.goto('http://127.0.0.1:8790/')
 await wait(4000)
-console.log(await page.evaluate(()=>{let gl=document.querySelector('canvas').getContext('webgl2');return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}))
+await page.waitForSelector('canvas')
 for (let [width,height] of [[1280,720],[390,844]]){
 await page.setViewportSize({width,height});await wait(600)
 let m=page.mouse
